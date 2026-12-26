@@ -81,7 +81,7 @@ export const register = async (req, res) => {
       });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 12);
+   const hashedPassword = await bcrypt.hash(password, config.BCRYPT_SALT_ROUNDS);
 
     const user = await userModel.create({
       name: name.trim(),
@@ -111,7 +111,7 @@ export const register = async (req, res) => {
     // Create verification URL
 
     const backendUrl = (
-      process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 5000}`
+      process.env.SERVER_URL || `http://localhost:${process.env.PORT || 5000}`
     ).replace(/\/$/, "");
 
     const verificationUrl = `${backendUrl}/api/auth/verify-email?token=${encodeURIComponent(verificationToken)}`;
@@ -290,7 +290,7 @@ export const login = async (req, res) => {
       });
     }
 
-    const secret = process.env.SECRET_KEY;
+    const secret = process.env.JWT_SECRET;
 
     if (!secret) {
       return res.status(500).json({
@@ -309,7 +309,7 @@ export const login = async (req, res) => {
       },
       secret,
       {
-        expiresIn: "7d",
+        expiresIn: "15min",
         algorithm: "HS256",
       },
     );
@@ -322,7 +322,7 @@ export const login = async (req, res) => {
 
     // Set authentication cookie
 
-    res.cookie("token", token, {
+    res.cookie("accessToken", token, {
       ...authCookieOptions,
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
@@ -437,7 +437,7 @@ export const googleLogin = asyncHandler(async (req, res) => {
     expiresIn: config.JWT_EXPIRES_IN,
   });
 
-  res.cookie("token", token, {
+  res.cookie("accessToken", token, {
     httpOnly: true,
     secure: config.NODE_ENV === "production",
     sameSite: config.NODE_ENV === "production" ? "none" : "lax",
