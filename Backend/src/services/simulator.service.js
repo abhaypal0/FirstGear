@@ -17,17 +17,27 @@ import trainingSessionModel, {
 
 import instructorModel from "../models/instructor.model.js";
 import enrollmentModel from "../models/enrollment.model.js";
-import lessonModel from "../models/lesson.model.js";
+import userModel from "../models/user.model.js";
+import slotLockModel from "../models/slotLock.model.js";
 
-import { fail } from "../utils/slot.utils.js";
+import {
+  fail,
+  SLOT_MS,
+  getISTParts,
+  validateSlot,
+  getClassroomResourceId,
+  findResourceConflicts,
+  getTrainingSessionResources,
+  reserveTrainingSessionSlots,
+  replaceTrainingSessionSlots,
+  releaseTrainingSessionSlots,
+  reserveTrainingLearnerSlots,
+  releaseTrainingLearnerSlots,
+} from "../utils/slot.utils.js";
 
 // ================= CONSTANTS =================
 
 const STAFF_ROLES = ["owner", "admin"];
-
-const ACTIVE_SESSION_STATUSES = ["scheduled", "in_progress"];
-
-const ACTIVE_LESSON_STATUSES = ["scheduled", "confirmed", "in_progress"];
 
 const ACTIVE_ENROLLMENT_STATUSES = ["active"];
 
@@ -39,13 +49,7 @@ const FIELDS = {
   enrollmentLearner: "learner",
   enrollmentCourse: "course",
   enrollmentStatus: "status",
-  enrollmentVehicleType: "vehicleType",
-
-  lessonInstructor: "instructor",
-  lessonLearner: "learner",
-  lessonStart: "startTime",
-  lessonEnd: "endTime",
-  lessonStatus: "status",
+  enrollmentVehicleType: "courseSnapshot.vehicleType",
 };
 
 // ================= COMMON HELPERS =================
@@ -179,7 +183,26 @@ const paginate = async (
   };
 };
 
-const saveDocument = async (document) => {
+const runTrainingTransaction = async (callback) => {
+  const dbSession = await mongoose.startSession();
+  try {
+    return await dbSession.withTransaction(() => callback(dbSession));
+  } catch (error) {
+    if (error.code === 11000) {
+      fail(409, "One or more scheduling resources are already booked");
+    }
+    if (error.name === "VersionError") {
+      fail(409, "Record was modified by another request. Please retry");
+    }
+    throw error;
+  } finally {
+    await dbSession.endSession();
+  }
+};
+
+const saveDocument = async (document, dbSession = null) => {
+  if (dbSession) return document.save({ session: dbSession });
+
   try {
     return await document.save();
   } catch (error) {
@@ -197,10 +220,12 @@ const saveDocument = async (document) => {
 
 // ================= DATABASE HELPERS =================
 
-const findSimulator = async (simulatorId) => {
+const findSimulator = async (simulatorId, dbSession = null) => {
   validateId(simulatorId, "simulator ID");
 
-  const simulator = await simulatorModel.findById(simulatorId);
+  const simulator = await simulatorModel
+    .findById(simulatorId)
+    .session(dbSession);
 
   if (!simulator) {
     fail(404, "Simulator not found");
@@ -209,10 +234,12 @@ const findSimulator = async (simulatorId) => {
   return simulator;
 };
 
-const findSession = async (sessionId) => {
+const findSession = async (sessionId, dbSession = null) => {
   validateId(sessionId, "session ID");
 
-  const session = await trainingSessionModel.findById(sessionId);
+  const session = await trainingSessionModel
+    .findById(sessionId)
+    .session(dbSession);
 
   if (!session) {
     fail(404, "Training session not found");
@@ -221,16 +248,18 @@ const findSession = async (sessionId) => {
   return session;
 };
 
-const findInstructor = async (instructorId) => {
+const findInstructor = async (instructorId, dbSession = null) => {
   validateId(instructorId, "instructor ID");
 
-  const instructor = await instructorModel.findById(instructorId);
+  const instructor = await instructorModel
+    .findById(instructorId)
+    .session(dbSession);
 
   if (!instructor) {
     fail(404, "Instructor not found");
   }
 
-  if (instructor.isActive === false || instructor.status === "inactive") {
+  if (instructor.status !== "active") {
     fail(409, "Instructor is inactive");
   }
 
@@ -251,16 +280,80 @@ const findInstructorByUser = async (userId) => {
   return instructor;
 };
 
-const findEnrollment = async (enrollmentId) => {
+const findEnrollment = async (enrollmentId, dbSession = null) => {
   validateId(enrollmentId, "enrollment ID");
 
-  const enrollment = await enrollmentModel.findById(enrollmentId);
+  const enrollment = await enrollmentModel
+    .findById(enrollmentId)
+    .session(dbSession);
 
   if (!enrollment) {
     fail(404, "Enrollment not found");
   }
 
   return enrollment;
+};
+
+// ================= SIMULATOR CREDIT HELPERS =================
+
+const creditBalance = (enrollment) => {
+  const credits = enrollment.simulatorCredits;
+  const fields = ["total", "available", "reserved", "completed", "forfeited"];
+  if (
+    !credits ||
+    fields.some(
+      (key) => !Number.isSafeInteger(credits[key]) || credits[key] < 0,
+    ) ||
+    credits.total !==
+      credits.available +
+        credits.reserved +
+        credits.completed +
+        credits.forfeited
+  ) {
+    fail(409, "Simulator credit balance requires reconciliation");
+  }
+  return credits;
+};
+
+const reserveSimulatorCredit = async (enrollment, dbSession) => {
+  const credits = creditBalance(enrollment);
+  if (credits.available < 1) fail(409, "No available simulator credits");
+  credits.available -= 1;
+  credits.reserved += 1;
+  await enrollment.save({ session: dbSession });
+};
+
+const settleSimulatorCredit = async ({
+  session,
+  participant,
+  outcome,
+  user,
+  dbSession,
+}) => {
+  if (session.sessionType !== "simulator") return;
+  // Never guess whether a historical booking was charged.
+  if (participant.creditStatus !== "reserved") {
+    fail(
+      409,
+      "Simulator booking credit requires reconciliation before settlement",
+    );
+  }
+  if (!["completed", "refunded"].includes(outcome)) {
+    fail(400, "Invalid simulator credit settlement");
+  }
+  const enrollment = await findEnrollment(participant.enrollment, dbSession);
+  if (!sameId(enrollment.learner, participant.learner)) {
+    fail(409, "Booking enrollment does not match learner");
+  }
+  const credits = creditBalance(enrollment);
+  if (credits.reserved < 1) fail(409, "Reserved simulator credit is missing");
+  credits.reserved -= 1;
+  if (outcome === "completed") credits.completed += 1;
+  else credits.available += 1;
+  await enrollment.save({ session: dbSession });
+  participant.creditStatus = outcome;
+  participant.creditUpdatedAt = new Date();
+  participant.creditUpdatedBy = user.id;
 };
 
 // ================= AUTHORIZATION HELPERS =================
@@ -404,6 +497,8 @@ const validateSessionTiming = (startTime, endTime) => {
     fail(400, "Session must be scheduled in the future");
   }
 
+  validateSlot(start, end);
+
   const duration = (end.getTime() - start.getTime()) / 60000;
 
   if (!Number.isInteger(duration) || duration < 15 || duration > 180) {
@@ -417,134 +512,104 @@ const validateSessionTiming = (startTime, endTime) => {
   };
 };
 
-const getTrainingOverlapFilter = ({
+// Validate the same instructor calendar used by practical scheduling.
+const validateTrainingInstructor = async ({
+  instructorId,
+  vehicleType,
+  sessionType,
   startTime,
   endTime,
-  bufferMinutes = 0,
-  excludeSessionId,
+  dbSession = null,
 }) => {
-  const releaseTime = new Date(endTime.getTime() + bufferMinutes * 60000);
+  const instructor = await findInstructor(instructorId, dbSession);
+  const account = await userModel
+    .findOne({
+      _id: instructor.user,
+      role: "instructor",
+      status: "active",
+      verified: true,
+    })
+    .session(dbSession);
 
-  const filter = {
-    status: {
-      $in: ACTIVE_SESSION_STATUSES,
-    },
+  if (!account) fail(409, "Instructor account is unavailable");
 
-    startTime: {
-      $lt: releaseTime,
-    },
-
-    $expr: {
-      $gt: [
-        {
-          $add: [
-            "$endTime",
-            {
-              $multiply: [
-                {
-                  $ifNull: ["$bufferMinutes", 0],
-                },
-                60000,
-              ],
-            },
-          ],
-        },
-        startTime,
-      ],
-    },
-  };
-
-  if (excludeSessionId) {
-    filter._id = {
-      $ne: excludeSessionId,
-    };
+  const vehicleTypes =
+    vehicleType === "both" ? ["car", "scooter"] : [vehicleType];
+  if (!vehicleTypes.every((type) => instructor.vehicleTypes.includes(type))) {
+    fail(400, "Instructor cannot teach this vehicle type");
   }
 
-  return filter;
+  if (sessionType === "simulator" && !instructor.canTeachSimulator) {
+    fail(400, "Instructor is not qualified to teach simulator sessions");
+  }
+
+  const start = getISTParts(startTime);
+  const end = getISTParts(endTime);
+
+  if (
+    `${start.hour}:${start.minute}` < instructor.workingHours.startTime ||
+    `${end.hour}:${end.minute}` > instructor.workingHours.endTime
+  ) {
+    fail(409, "Session is outside instructor working hours");
+  }
+
+  if (instructor.weeklyOffs.includes(start.weekday.toLowerCase())) {
+    fail(409, "Instructor has a weekly off");
+  }
+
+  if (
+    instructor.leaves.some(
+      (leave) =>
+        leave.status === "approved" &&
+        leave.startDate < endTime &&
+        leave.endDate > startTime,
+    )
+  ) {
+    fail(409, "Instructor is on leave");
+  }
+
+  return instructor;
 };
 
-const getLessonOverlapFilter = (startTime, endTime) => ({
-  [FIELDS.lessonStatus]: {
-    $in: ACTIVE_LESSON_STATUSES,
-  },
+// Build the shared scheduling payload for creation and rescheduling.
+const getTrainingBooking = (training) => {
+  const booking = {
+    trainingSessionId: training._id,
+    sessionType: training.sessionType,
+    instructorId: training.instructor,
+    simulatorId: training.simulator,
+    location: training.location,
+    roomNumber: training.roomNumber,
+    startTime: training.startTime,
+    endTime: training.endTime,
+    bufferMinutes: training.bufferMinutes ?? 0,
+    learnerIds: (training.participants ?? [])
+      .filter((participant) => participant.bookingStatus === "booked")
+      .map((participant) => participant.learner),
+  };
 
-  [FIELDS.lessonStart]: {
-    $lt: endTime,
-  },
+  return {
+    ...booking,
+    resources: getTrainingSessionResources(booking),
+  };
+};
 
-  [FIELDS.lessonEnd]: {
-    $gt: startTime,
-  },
-});
-
-const checkResourceConflicts = async ({
-  simulatorId,
-  instructorId,
-  location,
-  roomNumber,
-  startTime,
-  endTime,
-  bufferMinutes = 0,
-  excludeSessionId,
-}) => {
-  const overlap = getTrainingOverlapFilter({
-    startTime,
-    endTime,
-    bufferMinutes,
-    excludeSessionId,
+// A read check gives a clear error; the unique index remains the final authority.
+const checkTrainingConflicts = async (
+  booking,
+  dbSession,
+  excludeTrainingSessionId = null,
+) => {
+  const conflicts = await findResourceConflicts({
+    ...booking,
+    session: dbSession,
+    excludeTrainingSessionId,
   });
-
-  // Instructor training session conflict
-
-  const instructorConflict = await trainingSessionModel.exists({
-    ...overlap,
-    instructor: instructorId,
-  });
-
-  if (instructorConflict) {
-    fail(409, "Instructor already has a training session during this time");
-  }
-
-  // Instructor practical lesson conflict
-
-  const practicalConflict = await lessonModel.exists({
-    ...getLessonOverlapFilter(
-      startTime,
-      new Date(endTime.getTime() + bufferMinutes * 60000),
-    ),
-
-    [FIELDS.lessonInstructor]: instructorId,
-  });
-
-  if (practicalConflict) {
-    fail(409, "Instructor already has a practical driving lesson");
-  }
-
-  // Simulator machine conflict
-
-  if (simulatorId) {
-    const simulatorConflict = await trainingSessionModel.exists({
-      ...overlap,
-      simulator: simulatorId,
-    });
-
-    if (simulatorConflict) {
-      fail(409, "Simulator is already reserved during this time");
-    }
-  }
-
-  // Classroom or training room conflict
-
-  if (location && roomNumber) {
-    const roomConflict = await trainingSessionModel.exists({
-      ...overlap,
-      location,
-      roomNumber,
-    });
-
-    if (roomConflict) {
-      fail(409, "Training room is already reserved");
-    }
+  if (conflicts.length) {
+    fail(
+      409,
+      `${conflicts[0].resourceType} is already booked during this time`,
+    );
   }
 };
 
@@ -553,35 +618,17 @@ const checkLearnerConflicts = async ({
   startTime,
   endTime,
   excludeSessionId,
+  dbSession,
 }) => {
-  const trainingConflict = await trainingSessionModel.exists({
-    ...getTrainingOverlapFilter({
+  await checkTrainingConflicts(
+    {
       startTime,
       endTime,
-      excludeSessionId,
-    }),
-
-    participants: {
-      $elemMatch: {
-        learner: learnerId,
-        bookingStatus: "booked",
-      },
+      resources: [{ resourceType: "learner", resourceId: learnerId }],
     },
-  });
-
-  if (trainingConflict) {
-    fail(409, "Learner already has a training session during this time");
-  }
-
-  const lessonConflict = await lessonModel.exists({
-    ...getLessonOverlapFilter(startTime, endTime),
-
-    [FIELDS.lessonLearner]: learnerId,
-  });
-
-  if (lessonConflict) {
-    fail(409, "Learner already has a practical driving lesson");
-  }
+    dbSession,
+    excludeSessionId,
+  );
 };
 
 const verifySimulatorCompatibility = (simulator, vehicleType, scenarios) => {
@@ -936,16 +983,28 @@ export const getAvailableSimulators = async ({
   const available = [];
 
   for (const simulator of simulators) {
-    const conflict = await trainingSessionModel.exists({
-      ...getTrainingOverlapFilter({
-        ...timing,
+    const resources = [
+      {
+        resourceType: "simulator",
+        resourceId: simulator._id,
         bufferMinutes: simulator.bufferMinutes,
-      }),
+      },
+    ];
 
-      simulator: simulator._id,
-    });
+    if (simulator.roomNumber?.trim()) {
+      resources.push({
+        resourceType: "classroom",
+        resourceId: getClassroomResourceId(
+          simulator.location,
+          simulator.roomNumber,
+        ),
+        bufferMinutes: simulator.bufferMinutes,
+      });
+    }
 
-    if (!conflict) {
+    const conflicts = await findResourceConflicts({ ...timing, resources });
+
+    if (!conflicts.length) {
       available.push(simulator);
     }
   }
@@ -1207,93 +1266,96 @@ export const getMaintenanceDue = async ({ days = 7, user }) => {
 // ================= 15. CREATE TRAINING SESSION =================
 
 export const createTrainingSession = async ({ data, user }) => {
-  requireStaff(user);
+  return runTrainingTransaction(async (dbSession) => {
+    requireStaff(user);
 
-  validateEnum(data.sessionType, TRAINING_SESSION_TYPES, "session type");
+    validateEnum(data.sessionType, TRAINING_SESSION_TYPES, "session type");
 
-  await findInstructor(data.instructor);
+    const timing = validateSessionTiming(data.startTime, data.endTime);
 
-  const timing = validateSessionTiming(data.startTime, data.endTime);
+    await validateTrainingInstructor({
+      instructorId: data.instructor,
+      vehicleType: data.vehicleType,
+      sessionType: data.sessionType,
+      ...timing,
+      dbSession,
+    });
 
-  const allowedFields = [
-    "title",
-    "description",
-    "sessionType",
-    "sessionMode",
-    "vehicleType",
-    "simulator",
-    "instructor",
-    "course",
-    "location",
-    "roomNumber",
-    "simulatorScenarios",
-    "theoryTopics",
-    "learningObjectives",
-    "difficultyLevel",
-    "bookingDeadline",
-    "capacity",
-    "allowLearnerBooking",
-    "remarks",
-  ];
+    const allowedFields = [
+      "title",
+      "description",
+      "sessionType",
+      "sessionMode",
+      "vehicleType",
+      "simulator",
+      "instructor",
+      "course",
+      "location",
+      "roomNumber",
+      "simulatorScenarios",
+      "theoryTopics",
+      "learningObjectives",
+      "difficultyLevel",
+      "bookingDeadline",
+      "capacity",
+      "allowLearnerBooking",
+      "remarks",
+    ];
 
-  const sessionData = pickFields(data, allowedFields);
+    const sessionData = pickFields(data, allowedFields);
 
-  let bufferMinutes = validateInteger(
-    data.bufferMinutes ?? 0,
-    "Buffer minutes",
-    0,
-    60,
-  );
-
-  if (data.sessionType === "simulator") {
-    const simulator = await findSimulator(data.simulator);
-
-    verifySimulatorCompatibility(
-      simulator,
-      data.vehicleType,
-      data.simulatorScenarios || [],
+    let bufferMinutes = validateInteger(
+      data.bufferMinutes ?? 0,
+      "Buffer minutes",
+      0,
+      60,
     );
 
-    sessionData.location = simulator.location;
+    if (data.sessionType === "simulator") {
+      const simulator = await findSimulator(data.simulator, dbSession);
 
-    sessionData.roomNumber = simulator.roomNumber;
+      verifySimulatorCompatibility(
+        simulator,
+        data.vehicleType,
+        data.simulatorScenarios || [],
+      );
 
-    bufferMinutes = simulator.bufferMinutes;
-  }
+      sessionData.location = simulator.location;
 
-  const session = new trainingSessionModel({
-    ...sessionData,
-    ...timing,
-    bufferMinutes,
+      sessionData.roomNumber = simulator.roomNumber;
 
-    status: "scheduled",
-    participants: [],
-    createdBy: user.id,
-    lastUpdatedBy: user.id,
+      bufferMinutes = simulator.bufferMinutes;
+    }
 
-    statusHistory: [
-      {
-        previousStatus: null,
-        newStatus: "scheduled",
-        reason: "Training session created",
-        changedBy: user.id,
-      },
-    ],
+    const session = new trainingSessionModel({
+      ...sessionData,
+      ...timing,
+      bufferMinutes,
+
+      status: "scheduled",
+      participants: [],
+      createdBy: user.id,
+      lastUpdatedBy: user.id,
+
+      statusHistory: [
+        {
+          previousStatus: null,
+          newStatus: "scheduled",
+          reason: "Training session created",
+          changedBy: user.id,
+        },
+      ],
+    });
+
+    await session.validate();
+
+    const booking = getTrainingBooking(session);
+
+    await checkTrainingConflicts(booking, dbSession);
+    await reserveTrainingSessionSlots(booking, dbSession);
+
+    return saveDocument(session, dbSession);
   });
-
-  await session.validate();
-
-  await checkResourceConflicts({
-    simulatorId: session.simulator,
-    instructorId: session.instructor,
-    location: session.location,
-    roomNumber: session.roomNumber,
-    startTime: session.startTime,
-    endTime: session.endTime,
-    bufferMinutes: session.bufferMinutes,
-  });
-
-  return saveDocument(session);
 };
 
 // ================= 16. GET ALL TRAINING SESSIONS =================
@@ -1421,108 +1483,113 @@ export const rescheduleTrainingSession = async ({
   reason,
   user,
 }) => {
-  requireStaff(user);
+  return runTrainingTransaction(async (dbSession) => {
+    requireStaff(user);
 
-  const session = await findSession(sessionId);
+    const session = await findSession(sessionId, dbSession);
 
-  requireScheduledSession(session);
+    requireScheduledSession(session);
 
-  const timing = validateSessionTiming(startTime, endTime);
+    const timing = validateSessionTiming(startTime, endTime);
 
-  const rescheduleReason = requiredText(reason, "Reschedule reason");
+    const rescheduleReason = requiredText(reason, "Reschedule reason");
 
-  if (session.simulator) {
-    const simulator = await findSimulator(session.simulator);
+    if (session.simulator) {
+      const simulator = await findSimulator(session.simulator, dbSession);
 
-    verifySimulatorCompatibility(
-      simulator,
-      session.vehicleType,
-      session.simulatorScenarios,
-    );
-  }
-
-  await checkResourceConflicts({
-    simulatorId: session.simulator,
-    instructorId: session.instructor,
-    location: session.location,
-    roomNumber: session.roomNumber,
-    ...timing,
-    bufferMinutes: session.bufferMinutes,
-    excludeSessionId: session._id,
-  });
-
-  for (const participant of session.participants) {
-    if (participant.bookingStatus === "booked") {
-      await checkLearnerConflicts({
-        learnerId: participant.learner,
-        ...timing,
-        excludeSessionId: session._id,
-      });
+      verifySimulatorCompatibility(
+        simulator,
+        session.vehicleType,
+        session.simulatorScenarios,
+      );
     }
-  }
 
-  session.rescheduleHistory.push({
-    previousStartTime: session.startTime,
-    previousEndTime: session.endTime,
+    await validateTrainingInstructor({
+      instructorId: session.instructor,
+      vehicleType: session.vehicleType,
+      sessionType: session.sessionType,
+      ...timing,
+      dbSession,
+    });
 
-    newStartTime: timing.startTime,
-    newEndTime: timing.endTime,
+    session.rescheduleHistory.push({
+      previousStartTime: session.startTime,
+      previousEndTime: session.endTime,
 
-    reason: rescheduleReason,
-    rescheduledBy: user.id,
-    rescheduledAt: new Date(),
+      newStartTime: timing.startTime,
+      newEndTime: timing.endTime,
+
+      reason: rescheduleReason,
+      rescheduledBy: user.id,
+      rescheduledAt: new Date(),
+    });
+
+    if (session.bookingDeadline) {
+      const deadlineOffset =
+        session.startTime.getTime() - session.bookingDeadline.getTime();
+
+      session.bookingDeadline = new Date(
+        timing.startTime.getTime() - deadlineOffset,
+      );
+    }
+
+    session.startTime = timing.startTime;
+    session.endTime = timing.endTime;
+    session.durationMinutes = timing.durationMinutes;
+
+    session.lastUpdatedBy = user.id;
+
+    const booking = getTrainingBooking(session);
+    await checkTrainingConflicts(booking, dbSession, session._id);
+    await replaceTrainingSessionSlots(booking, dbSession);
+
+    return saveDocument(session, dbSession);
   });
-
-  if (session.bookingDeadline) {
-    const deadlineOffset =
-      session.startTime.getTime() - session.bookingDeadline.getTime();
-
-    session.bookingDeadline = new Date(
-      timing.startTime.getTime() - deadlineOffset,
-    );
-  }
-
-  session.startTime = timing.startTime;
-  session.endTime = timing.endTime;
-  session.durationMinutes = timing.durationMinutes;
-
-  session.lastUpdatedBy = user.id;
-
-  return saveDocument(session);
 };
 
 // ================= 20. CANCEL TRAINING SESSION =================
 
 export const cancelTrainingSession = async ({ sessionId, reason, user }) => {
-  requireStaff(user);
+  return runTrainingTransaction(async (dbSession) => {
+    requireStaff(user);
 
-  const session = await findSession(sessionId);
+    const session = await findSession(sessionId, dbSession);
 
-  requireScheduledSession(session);
+    requireScheduledSession(session);
 
-  const cancellationReason = requiredText(reason, "Cancellation reason");
+    const cancellationReason = requiredText(reason, "Cancellation reason");
 
-  const now = new Date();
+    const now = new Date();
 
-  session.cancellation = {
-    reason: cancellationReason,
-    cancelledBy: user.id,
-    cancelledAt: now,
-  };
+    session.cancellation = {
+      reason: cancellationReason,
+      cancelledBy: user.id,
+      cancelledAt: now,
+    };
 
-  for (const participant of session.participants) {
-    if (participant.bookingStatus === "booked") {
-      participant.bookingStatus = "cancelled";
-      participant.cancelledAt = now;
-      participant.cancelledBy = user.id;
+    for (const participant of session.participants) {
+      if (participant.bookingStatus === "booked") {
+        await settleSimulatorCredit({
+          session,
+          participant,
+          outcome: "refunded",
+          user,
+          dbSession,
+        });
+        participant.bookingStatus = "cancelled";
+        participant.cancelledAt = now;
+        participant.cancelledBy = user.id;
 
-      participant.cancellationReason = cancellationReason;
+        participant.cancellationReason = cancellationReason;
+      }
     }
-  }
 
-  changeSessionStatus(session, "cancelled", cancellationReason, user);
+    changeSessionStatus(session, "cancelled", cancellationReason, user);
 
-  return saveDocument(session);
+    await releaseTrainingSessionSlots(session._id, dbSession);
+
+    return saveDocument(session, dbSession);
+  });
 };
 
 // ====================================================
@@ -1536,85 +1603,124 @@ export const bookTrainingSession = async ({
   enrollmentId,
   user,
 }) => {
-  requireUser(user);
+  return runTrainingTransaction(async (dbSession) => {
+    requireUser(user);
 
-  if (!isStaff(user) && user.role !== "learner") {
-    fail(403, "Booking access denied");
-  }
+    if (!isStaff(user) && user.role !== "learner") {
+      fail(403, "Booking access denied");
+    }
 
-  const session = await findSession(sessionId);
+    const session = await findSession(sessionId, dbSession);
 
-  requireScheduledSession(session);
+    requireScheduledSession(session);
 
-  if (session.startTime <= new Date()) {
-    fail(409, "Session booking has closed");
-  }
+    if (session.startTime <= new Date()) {
+      fail(409, "Session booking has closed");
+    }
 
-  if (session.bookingDeadline && session.bookingDeadline <= new Date()) {
-    fail(409, "Booking deadline has passed");
-  }
+    if (session.bookingDeadline && session.bookingDeadline <= new Date()) {
+      fail(409, "Booking deadline has passed");
+    }
 
-  if (user.role === "learner" && !session.allowLearnerBooking) {
-    fail(403, "Learner self-booking is disabled");
-  }
+    if (user.role === "learner" && !session.allowLearnerBooking) {
+      fail(403, "Learner self-booking is disabled");
+    }
 
-  if (session.isFull) {
-    fail(409, "Training session is full");
-  }
+    if (session.isFull) {
+      fail(409, "Training session is full");
+    }
 
-  const enrollment = await findEnrollment(enrollmentId);
+    const enrollment = await findEnrollment(enrollmentId, dbSession);
 
-  const learnerId = enrollment.get(FIELDS.enrollmentLearner);
+    const learnerId = enrollment.get(FIELDS.enrollmentLearner);
 
-  validateId(learnerId, "enrollment learner ID");
+    validateId(learnerId, "enrollment learner ID");
 
-  if (user.role === "learner" && !sameId(learnerId, user.id)) {
-    fail(403, "Enrollment access denied");
-  }
+    if (user.role === "learner" && !sameId(learnerId, user.id)) {
+      fail(403, "Enrollment access denied");
+    }
 
-  verifyEnrollmentEligibility(enrollment, session);
+    verifyEnrollmentEligibility(enrollment, session);
 
-  const existingBooking = session.participants.some(
-    (participant) =>
-      sameId(participant.learner, learnerId) &&
-      participant.bookingStatus === "booked",
-  );
+    const learner = await userModel
+      .findOne({
+        _id: learnerId,
+        role: "learner",
+        status: "active",
+        verified: true,
+      })
+      .session(dbSession);
+    if (!learner) fail(409, "Learner account is unavailable");
 
-  if (existingBooking) {
-    fail(409, "Learner already booked this session");
-  }
+    await validateTrainingInstructor({
+      instructorId: session.instructor,
+      vehicleType: session.vehicleType,
+      sessionType: session.sessionType,
+      startTime: session.startTime,
+      endTime: session.endTime,
+      dbSession,
+    });
 
-  if (session.simulator) {
-    const simulator = await findSimulator(session.simulator);
-
-    verifySimulatorCompatibility(
-      simulator,
-      session.vehicleType,
-      session.simulatorScenarios,
+    const existingBooking = session.participants.some(
+      (participant) =>
+        sameId(participant.learner, learnerId) &&
+        participant.bookingStatus === "booked",
     );
-  }
 
-  await checkLearnerConflicts({
-    learnerId,
-    startTime: session.startTime,
-    endTime: session.endTime,
-    excludeSessionId: session._id,
+    if (existingBooking) {
+      fail(409, "Learner already booked this session");
+    }
+
+    if (session.simulator) {
+      const simulator = await findSimulator(session.simulator, dbSession);
+
+      verifySimulatorCompatibility(
+        simulator,
+        session.vehicleType,
+        session.simulatorScenarios,
+      );
+    }
+
+    await checkLearnerConflicts({
+      learnerId,
+      startTime: session.startTime,
+      endTime: session.endTime,
+      excludeSessionId: session._id,
+      dbSession,
+    });
+
+    const isSimulator = session.sessionType === "simulator";
+    if (isSimulator) await reserveSimulatorCredit(enrollment, dbSession);
+
+    session.participants.push({
+      creditStatus: isSimulator ? "reserved" : "not_applicable",
+      creditUpdatedAt: isSimulator ? new Date() : null,
+      creditUpdatedBy: isSimulator ? user.id : null,
+      learner: learnerId,
+      enrollment: enrollment._id,
+      bookingStatus: "booked",
+      attendanceStatus: "pending",
+      bookedBy: user.id,
+      bookedAt: new Date(),
+    });
+
+    session.lastUpdatedBy = user.id;
+
+    // The unique index prevents simultaneous bookings across all lesson types.
+    await reserveTrainingLearnerSlots(
+      {
+        trainingSessionId: session._id,
+        learnerId,
+        startTime: session.startTime,
+        endTime: session.endTime,
+      },
+      dbSession,
+    );
+
+    await saveDocument(session, dbSession);
+
+    return serializeSession(session, user);
   });
-
-  session.participants.push({
-    learner: learnerId,
-    enrollment: enrollment._id,
-    bookingStatus: "booked",
-    attendanceStatus: "pending",
-    bookedBy: user.id,
-    bookedAt: new Date(),
-  });
-
-  session.lastUpdatedBy = user.id;
-
-  await saveDocument(session);
-
-  return serializeSession(session, user);
 };
 
 // ================= 22. CANCEL LEARNER BOOKING =================
@@ -1625,35 +1731,55 @@ export const cancelTrainingBooking = async ({
   reason,
   user,
 }) => {
-  requireUser(user);
+  return runTrainingTransaction(async (dbSession) => {
+    requireUser(user);
 
-  if (!isStaff(user) && user.role !== "learner") {
-    fail(403, "Booking cancellation access denied");
-  }
+    if (!isStaff(user) && user.role !== "learner") {
+      fail(403, "Booking cancellation access denied");
+    }
 
-  const session = await findSession(sessionId);
+    const session = await findSession(sessionId, dbSession);
 
-  requireScheduledSession(session);
+    requireScheduledSession(session);
 
-  if (session.startTime <= new Date()) {
-    fail(409, "Booking cancellation period has ended");
-  }
+    if (session.startTime <= new Date()) {
+      fail(409, "Booking cancellation period has ended");
+    }
 
-  const targetLearnerId = user.role === "learner" ? user.id : learnerId;
+    const targetLearnerId = user.role === "learner" ? user.id : learnerId;
 
-  const participant = findActiveParticipant(session, targetLearnerId);
+    const participant = findActiveParticipant(session, targetLearnerId);
 
-  participant.bookingStatus = "cancelled";
-  participant.cancelledAt = new Date();
-  participant.cancelledBy = user.id;
+    await settleSimulatorCredit({
+      session,
+      participant,
+      outcome: "refunded",
+      user,
+      dbSession,
+    });
+    participant.bookingStatus = "cancelled";
+    participant.cancelledAt = new Date();
+    participant.cancelledBy = user.id;
 
-  participant.cancellationReason = requiredText(reason, "Cancellation reason");
+    participant.cancellationReason = requiredText(
+      reason,
+      "Cancellation reason",
+    );
 
-  session.lastUpdatedBy = user.id;
+    session.lastUpdatedBy = user.id;
 
-  await saveDocument(session);
+    await releaseTrainingLearnerSlots(
+      {
+        trainingSessionId: session._id,
+        learnerId: targetLearnerId,
+      },
+      dbSession,
+    );
 
-  return serializeSession(session, user);
+    await saveDocument(session, dbSession);
+
+    return serializeSession(session, user);
+  });
 };
 
 // ================= 23. GET AVAILABLE TRAINING SESSIONS =================
@@ -1761,6 +1887,55 @@ export const getAvailableTrainingSessions = async ({
       TRAINING_SESSION_TYPES,
       "session type",
     );
+  }
+
+  const hasSimulatorCredits = (enrollment.simulatorCredits?.available ?? 0) > 0;
+  if (!hasSimulatorCredits) {
+    if (sessionType === "simulator") {
+      const pagination = getPagination(page, limit);
+      return {
+        records: [],
+        pagination: {
+          page: pagination.page,
+          limit: pagination.limit,
+          total: 0,
+          totalPages: 0,
+        },
+      };
+    }
+    filter.sessionType = "theory";
+  }
+
+  // Exclude occupied slots before pagination so totals remain accurate.
+  const learnerLocks = await slotLockModel
+    .find({
+      resourceType: "learner",
+      resourceId: user.id,
+      slotStart: {
+        $gte: new Date(Math.floor(now.getTime() / SLOT_MS) * SLOT_MS),
+      },
+    })
+    .select("slotStart")
+    .sort({ slotStart: 1 })
+    .lean();
+
+  const busyRanges = [];
+  for (const lock of learnerLocks) {
+    const start = lock.slotStart.getTime();
+    const end = start + SLOT_MS;
+    const previous = busyRanges.at(-1);
+    if (previous && start <= previous.end) {
+      previous.end = Math.max(previous.end, end);
+    } else {
+      busyRanges.push({ start, end });
+    }
+  }
+
+  if (busyRanges.length) {
+    filter.$nor = busyRanges.map(({ start, end }) => ({
+      startTime: { $lt: new Date(end) },
+      endTime: { $gt: new Date(start) },
+    }));
   }
 
   const result = await paginate(trainingSessionModel, filter, page, limit, {
@@ -1887,6 +2062,14 @@ export const startTrainingSession = async ({ sessionId, user }) => {
       session.simulatorScenarios,
     );
   }
+
+  await validateTrainingInstructor({
+    instructorId: session.instructor,
+    vehicleType: session.vehicleType,
+    sessionType: session.sessionType,
+    startTime: session.startTime,
+    endTime: session.endTime,
+  });
 
   session.actualStartTime = now;
   session.startedBy = user.id;
@@ -2113,42 +2296,61 @@ export const completeTrainingSession = async ({
   instructorRemarks = "",
   user,
 }) => {
-  const session = await findSession(sessionId);
+  return runTrainingTransaction(async (dbSession) => {
+    const session = await findSession(sessionId, dbSession);
 
-  await requireSessionManager(session, user);
+    await requireSessionManager(session, user);
 
-  if (session.status !== "in_progress") {
-    fail(409, "Session is not in progress");
-  }
-
-  const activeParticipants = session.participants.filter(
-    (participant) => participant.bookingStatus === "booked",
-  );
-
-  if (
-    activeParticipants.some(
-      (participant) => participant.attendanceStatus === "pending",
-    )
-  ) {
-    fail(409, "Mark attendance for all learners before completion");
-  }
-
-  const now = new Date();
-
-  for (const participant of activeParticipants) {
-    if (participant.checkInAt && !participant.checkOutAt) {
-      participant.checkOutAt = now;
+    if (session.status !== "in_progress") {
+      fail(409, "Session is not in progress");
     }
-  }
 
-  session.actualEndTime = now;
-  session.completedBy = user.id;
+    const activeParticipants = session.participants.filter(
+      (participant) => participant.bookingStatus === "booked",
+    );
 
-  session.instructorRemarks = instructorRemarks;
+    if (
+      activeParticipants.some(
+        (participant) => participant.attendanceStatus === "pending",
+      )
+    ) {
+      fail(409, "Mark attendance for all learners before completion");
+    }
 
-  changeSessionStatus(session, "completed", "Training session completed", user);
+    const now = new Date();
 
-  return saveDocument(session);
+    for (const participant of activeParticipants) {
+      await settleSimulatorCredit({
+        session,
+        participant,
+        user,
+        dbSession,
+        outcome: ["present", "late"].includes(participant.attendanceStatus)
+          ? "completed"
+          : "refunded",
+      });
+      if (participant.checkInAt && !participant.checkOutAt) {
+        participant.checkOutAt = now;
+      }
+    }
+
+    session.actualEndTime = now;
+    session.completedBy = user.id;
+
+    session.instructorRemarks = instructorRemarks;
+
+    changeSessionStatus(
+      session,
+      "completed",
+      "Training session completed",
+      user,
+    );
+
+    // Keep existing locks until the reserved end (including simulator cleanup).
+    // Past slots cannot block future bookings.
+
+    return saveDocument(session, dbSession);
+  });
 };
 
 // ================= 32. GET SESSION ASSESSMENTS =================
@@ -2404,7 +2606,21 @@ export const getMyTrainingDashboard = async ({ user }) => {
     },
   });
 
+  const enrollments = await enrollmentModel
+    .find({ learner: user.id })
+    .select("courseSnapshot.name status simulatorCredits")
+    .lean();
+
   const dashboard = {
+    simulatorCreditsByEnrollment: enrollments.map((enrollment) => ({
+      enrollmentId: enrollment._id,
+      courseName: enrollment.courseSnapshot?.name,
+      status: enrollment.status,
+      simulatorCredits: enrollment.simulatorCredits ?? null,
+      canBookSimulator:
+        enrollment.status === "active" &&
+        (enrollment.simulatorCredits?.available ?? 0) > 0,
+    })),
     totalBookedSessions: sessions.length,
     upcomingSessions: 0,
     completedSimulatorSessions: 0,

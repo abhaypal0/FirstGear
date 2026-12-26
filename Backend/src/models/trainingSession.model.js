@@ -13,6 +13,15 @@ export const TRAINING_SESSION_STATUSES = [
   "cancelled",
 ];
 
+export const TRAINING_CREDIT_STATUSES = [
+  "not_applicable",
+  "untracked",
+  "reserved",
+  "completed",
+  "refunded",
+  "forfeited",
+];
+
 export const BOOKING_STATUSES = ["booked", "cancelled"];
 
 export const ATTENDANCE_STATUSES = ["pending", "present", "absent", "late"];
@@ -239,6 +248,26 @@ const participantSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+    },
+
+    // ================= SIMULATOR CREDIT TRACKING =================
+
+    creditStatus: {
+      type: String,
+      enum: TRAINING_CREDIT_STATUSES,
+      default: "untracked",
+      required: true,
+    },
+
+    creditUpdatedAt: {
+      type: Date,
+      default: null,
+    },
+
+    creditUpdatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
     },
 
     // ================= ATTENDANCE =================
@@ -784,6 +813,70 @@ trainingSessionSchema.pre("validate", function () {
   // Validate individual participant records
 
   for (const participant of this.participants) {
+    // Credit state validation. Legacy simulator bookings remain untracked
+    // until their enrollment balances have been reconciled.
+    if (this.sessionType === "theory") {
+      if (participant.creditStatus === "untracked") {
+        participant.creditStatus = "not_applicable";
+      }
+      if (participant.creditStatus !== "not_applicable") {
+        this.invalidate(
+          "participants",
+          "Theory bookings cannot use simulator credits",
+        );
+      }
+    } else if (this.sessionType === "simulator") {
+      const credit = participant.creditStatus;
+      const cancelled =
+        participant.bookingStatus === "cancelled" ||
+        this.status === "cancelled";
+      if (credit === "not_applicable") {
+        this.invalidate(
+          "participants",
+          "Simulator booking requires credit tracking",
+        );
+      }
+      if (
+        ["reserved", "completed", "refunded", "forfeited"].includes(credit) &&
+        (!participant.creditUpdatedAt || !participant.creditUpdatedBy)
+      ) {
+        this.invalidate(
+          "participants",
+          "Tracked credits require audit details",
+        );
+      }
+      if (credit === "reserved" && (cancelled || this.status === "completed")) {
+        this.invalidate(
+          "participants",
+          "Closed booking cannot retain a reserved credit",
+        );
+      }
+      if (
+        credit === "completed" &&
+        (cancelled ||
+          this.status !== "completed" ||
+          !["present", "late"].includes(participant.attendanceStatus))
+      ) {
+        this.invalidate(
+          "participants",
+          "Completed credit requires completed training and attendance",
+        );
+      }
+      if (
+        ["refunded", "forfeited"].includes(credit) &&
+        !cancelled &&
+        !(
+          this.status === "completed" &&
+          participant.attendanceStatus === "absent"
+        )
+      ) {
+        this.invalidate(
+          "participants",
+          "Credit settlement requires cancellation or completed absence",
+        );
+      }
+    }
+
     // Booking cancellation
 
     if (participant.bookingStatus === "cancelled") {

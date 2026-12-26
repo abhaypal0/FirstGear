@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 import lessonModel from "../models/lesson.model.js";
@@ -9,6 +8,8 @@ import {
   SLOT_MS,
   validateSlot,
   replaceSlotLocks,
+  SCHOOL_OPEN_TIME,
+  SCHOOL_CLOSE_TIME,
 } from "../utils/slot.utils.js";
 
 import {
@@ -18,9 +19,15 @@ import {
   selectBestResources,
 } from "./scheduling.service.js";
 
-import {
-  notifyLessonEvent,
-} from "./notification.service.js";
+import { notifyLessonEvent } from "./notification.service.js";
+
+// ================= CONSTANTS =================
+
+const STAFF_ROLES = ["owner", "admin"];
+
+const LESSON_DURATIONS = [30, 45, 60];
+
+const RESCHEDULING_NOTICE_HOURS = 3;
 
 // ================= TRANSACTION =================
 
@@ -28,9 +35,7 @@ const runTransaction = async (callback) => {
   const session = await mongoose.startSession();
 
   try {
-    return await session.withTransaction(() =>
-      callback(session)
-    );
+    return await session.withTransaction(() => callback(session));
   } finally {
     await session.endSession();
   }
@@ -39,23 +44,21 @@ const runTransaction = async (callback) => {
 // ================= STAFF CHECK =================
 
 const isStaff = (user) => {
-  return ["owner", "admin"].includes(user.role);
+  return STAFF_ROLES.includes(user?.role);
 };
 
 // ================= LESSON ACCESS =================
 
-const getAccessibleLesson = async (
-  lessonId,
-  user,
-  session = null
-) => {
+const getAccessibleLesson = async (lessonId, user, session = null) => {
+  if (!user?.id) {
+    fail(401, "Authentication required");
+  }
+
   if (!mongoose.isObjectIdOrHexString(lessonId)) {
     fail(400, "Invalid lesson ID");
   }
 
-  const lesson = await lessonModel
-    .findById(lessonId)
-    .session(session);
+  const lesson = await lessonModel.findById(lessonId).session(session);
 
   if (!lesson) {
     fail(404, "Lesson not found");
@@ -63,10 +66,7 @@ const getAccessibleLesson = async (
 
   if (
     !isStaff(user) &&
-    (
-      user.role !== "learner" ||
-      lesson.learner.toString() !== user.id.toString()
-    )
+    (user.role !== "learner" || String(lesson.learner) !== String(user.id))
   ) {
     fail(403, "You cannot access this lesson");
   }
@@ -79,15 +79,9 @@ const getAccessibleLesson = async (
 const validateRescheduling = (lesson, user) => {
   if (
     lesson.currentDisruption ||
-    (
-      lesson.disruptionStatus &&
-      lesson.disruptionStatus !== "none"
-    )
+    (lesson.disruptionStatus && lesson.disruptionStatus !== "none")
   ) {
-    fail(
-      409,
-      "Use priority rescheduling for disrupted lessons"
-    );
+    fail(409, "Use priority rescheduling for disrupted lessons");
   }
 
   if (lesson.status !== "scheduled") {
@@ -98,30 +92,29 @@ const validateRescheduling = (lesson, user) => {
     fail(400, "Lesson credit is not reserved");
   }
 
+  if (!LESSON_DURATIONS.includes(lesson.durationMins)) {
+    fail(400, "Invalid lesson duration");
+  }
+
   const now = Date.now();
 
   if (lesson.startTime.getTime() <= now) {
     fail(400, "Lesson has already started or passed");
   }
 
-  const hoursRemaining =
-    (lesson.startTime.getTime() - now) /
-    (1000 * 60 * 60);
+  const hoursRemaining = (lesson.startTime.getTime() - now) / (1000 * 60 * 60);
 
-  if (!isStaff(user) && hoursRemaining < 3) {
+  if (!isStaff(user) && hoursRemaining < RESCHEDULING_NOTICE_HOURS) {
     fail(
       400,
-      "Rescheduling requires at least 3 hours notice"
+      `Rescheduling requires at least ${RESCHEDULING_NOTICE_HOURS} hours notice`,
     );
   }
 };
 
 // ================= VALIDATE ENROLLMENT =================
 
-const validateEnrollment = async (
-  lesson,
-  session = null
-) => {
+const validateEnrollment = async (lesson, session = null) => {
   const enrollment = await enrollmentModel
     .findById(lesson.enrollment)
     .session(session);
@@ -134,6 +127,10 @@ const validateEnrollment = async (
     fail(400, "Enrollment is not active");
   }
 
+  if (String(enrollment.learner) !== String(lesson.learner)) {
+    fail(409, "Lesson enrollment does not match learner");
+  }
+
   if (enrollment.practicalCredits.reserved < 1) {
     fail(400, "No reserved lesson credit found");
   }
@@ -143,15 +140,10 @@ const validateEnrollment = async (
 
 // ================= AVAILABLE RESCHEDULING SLOTS =================
 
-export const getReschedulingSlots = async ({
-  lessonId,
-  date,
-  user,
-}) => {
-  if (
-    typeof date !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(date)
-  ) {
+export const getReschedulingSlots = async ({ lessonId, date, user }) => {
+  // ================= VALIDATE DATE =================
+
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     fail(400, "Date must be in YYYY-MM-DD format");
   }
 
@@ -164,10 +156,9 @@ export const getReschedulingSlots = async ({
     fail(400, "Invalid date");
   }
 
-  const lesson = await getAccessibleLesson(
-    lessonId,
-    user
-  );
+  // ================= CHECK LESSON =================
+
+  const lesson = await getAccessibleLesson(lessonId, user);
 
   validateRescheduling(lesson, user);
 
@@ -175,18 +166,17 @@ export const getReschedulingSlots = async ({
 
   // ================= SCHOOL WORKING HOURS =================
 
-  const dayStart = new Date(
-    `${date}T06:00:00+05:30`
-  );
+  const dayStart = new Date(`${date}T${SCHOOL_OPEN_TIME}:00+05:30`);
 
-  const dayEnd = new Date(
-    `${date}T20:00:00+05:30`
-  );
+  const dayEnd = new Date(`${date}T${SCHOOL_CLOSE_TIME}:00+05:30`);
 
-  const durationMs =
-    lesson.durationMins * 60 * 1000;
+  // ================= LESSON DURATION =================
+
+  const durationMs = lesson.durationMins * 60 * 1000;
 
   const availableSlots = [];
+
+  const instructorGender = lesson.preferences?.instructorGender ?? "any";
 
   // ================= GENERATE AVAILABLE SLOTS =================
 
@@ -209,9 +199,7 @@ export const getReschedulingSlots = async ({
 
     const startTime = new Date(time);
 
-    const endTime = new Date(
-      time + durationMs
-    );
+    const endTime = new Date(time + durationMs);
 
     // ================= ELIGIBLE INSTRUCTORS =================
 
@@ -219,8 +207,7 @@ export const getReschedulingSlots = async ({
       vehicleType: lesson.vehicleType,
       startTime,
       endTime,
-      instructorGender:
-        lesson.preferences.instructorGender,
+      instructorGender,
     });
 
     // ================= ELIGIBLE VEHICLES =================
@@ -230,7 +217,10 @@ export const getReschedulingSlots = async ({
       endTime,
     });
 
-    // ================= CHECK RESOURCE AVAILABILITY =================
+    // ================= CHECK SHARED RESOURCE AVAILABILITY =================
+
+    // Includes practical, simulator and theory locks.
+    // Only the current practical lesson is excluded.
 
     const free = await getFreeResources({
       learnerId: lesson.learner,
@@ -241,11 +231,7 @@ export const getReschedulingSlots = async ({
       excludeLessonId: lesson._id,
     });
 
-    if (
-      !free.learnerBusy &&
-      free.instructors.length &&
-      free.vehicles.length
-    ) {
+    if (!free.learnerBusy && free.instructors.length && free.vehicles.length) {
       availableSlots.push({
         startTime,
         endTime,
@@ -269,12 +255,11 @@ export const rescheduleLesson = async ({
 }) => {
   // ================= VALIDATE REASON =================
 
-  if (
-    typeof reason !== "string" ||
-    !reason.trim()
-  ) {
+  if (typeof reason !== "string" || !reason.trim()) {
     fail(400, "Rescheduling reason is required");
   }
+
+  const rescheduleReason = reason.trim();
 
   // ================= VALIDATE TIMEZONE =================
 
@@ -287,15 +272,15 @@ export const rescheduleLesson = async ({
 
   const newStart = new Date(startTime);
 
+  if (!Number.isFinite(newStart.getTime())) {
+    fail(400, "Invalid start time");
+  }
+
   try {
     return await runTransaction(async (session) => {
       // ================= CHECK LESSON =================
 
-      const lesson = await getAccessibleLesson(
-        lessonId,
-        user,
-        session
-      );
+      const lesson = await getAccessibleLesson(lessonId, user, session);
 
       validateRescheduling(lesson, user);
 
@@ -306,34 +291,30 @@ export const rescheduleLesson = async ({
       // ================= VALIDATE NEW TIMING =================
 
       const newEnd = new Date(
-        newStart.getTime() +
-        lesson.durationMins * 60 * 1000
+        newStart.getTime() + lesson.durationMins * 60 * 1000,
       );
 
       validateSlot(newStart, newEnd);
 
-      if (
-        newStart.getTime() ===
-        lesson.startTime.getTime()
-      ) {
-        fail(
-          400,
-          "New timing is same as existing timing"
-        );
+      if (newStart.getTime() === lesson.startTime.getTime()) {
+        fail(400, "New timing is same as existing timing");
       }
 
       // ================= FIND SUITABLE RESOURCES =================
 
       const selected = await selectBestResources({
         learnerId: lesson.learner,
+
         vehicleType: lesson.vehicleType,
+
         durationMins: lesson.durationMins,
+
         startTime: newStart,
 
-        instructorGender:
-          lesson.preferences.instructorGender,
+        instructorGender: lesson.preferences?.instructorGender ?? "any",
 
         excludeLessonId: lesson._id,
+
         session,
       });
 
@@ -345,25 +326,30 @@ export const rescheduleLesson = async ({
 
       lesson.rescheduleHistory.push({
         previousStartTime: lesson.startTime,
+
         previousEndTime: lesson.endTime,
 
         previousInstructor: lesson.instructor,
+
         previousVehicle: lesson.vehicle,
 
-        reason: reason.trim(),
+        reason: rescheduleReason,
 
         rescheduledBy: user.id,
+
         rescheduledAt: new Date(),
       });
 
       // ================= UPDATE LESSON TIMING =================
 
       lesson.startTime = selected.startTime;
+
       lesson.endTime = selected.endTime;
 
       // ================= UPDATE RESOURCES =================
 
       lesson.instructor = selected.instructor._id;
+
       lesson.vehicle = selected.vehicle._id;
 
       // ================= UPDATE RESCHEDULING DETAILS =================
@@ -372,16 +358,24 @@ export const rescheduleLesson = async ({
 
       lesson.lastRescheduledAt = new Date();
 
-      // ================= REPLACE SLOT LOCKS =================
+      // ================= REPLACE SHARED SLOT LOCKS =================
 
-      await replaceSlotLocks(
-        lesson,
-        session
-      );
+      // New locks are reserved and obsolete locks are
+      // released inside the same database transaction.
+      //
+      // Conflicts with practical, simulator and theory
+      // sessions cause the entire transaction to roll back.
+
+      await replaceSlotLocks(lesson, session);
 
       // ================= SAVE LESSON =================
 
       await lesson.save({ session });
+
+      // ================= CREDIT MANAGEMENT =================
+
+      // The existing reserved practical credit remains
+      // unchanged. Rescheduling does not deduct another credit.
 
       // ================= RESCHEDULING NOTIFICATION =================
 
@@ -397,10 +391,11 @@ export const rescheduleLesson = async ({
     });
   } catch (error) {
     if (error.code === 11000) {
-      fail(
-        409,
-        "Requested slot is no longer available"
-      );
+      fail(409, "Requested slot is no longer available");
+    }
+
+    if (error.name === "VersionError") {
+      fail(409, "Lesson was modified by another request. Please retry");
     }
 
     throw error;
@@ -409,14 +404,8 @@ export const rescheduleLesson = async ({
 
 // ================= RESCHEDULING HISTORY =================
 
-export const getRescheduleHistory = async ({
-  lessonId,
-  user,
-}) => {
-  const lesson = await getAccessibleLesson(
-    lessonId,
-    user
-  );
+export const getRescheduleHistory = async ({ lessonId, user }) => {
+  const lesson = await getAccessibleLesson(lessonId, user);
 
   await lesson.populate([
     {

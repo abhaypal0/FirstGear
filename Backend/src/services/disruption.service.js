@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 import disruptionModel from "../models/disruption.model.js";
@@ -12,6 +11,8 @@ import {
   validateSlot,
   replaceSlotLocks,
   releaseSlots,
+  SCHOOL_OPEN_TIME,
+  SCHOOL_CLOSE_TIME,
 } from "../utils/slot.utils.js";
 
 import {
@@ -21,9 +22,7 @@ import {
   rankResources,
 } from "./scheduling.service.js";
 
-import {
-  notifyDisruptionEvent,
-} from "./notification.service.js";
+import { notifyDisruptionEvent } from "./notification.service.js";
 
 // ================= TRANSACTION =================
 
@@ -31,12 +30,14 @@ const runTransaction = async (callback) => {
   const session = await mongoose.startSession();
 
   try {
-    return await session.withTransaction(() =>
-      callback(session)
-    );
+    return await session.withTransaction(() => callback(session));
   } catch (error) {
     if (error.code === 11000) {
       fail(409, "Resource conflict. Please retry");
+    }
+
+    if (error.name === "VersionError") {
+      fail(409, "Record was modified by another request. Please retry");
     }
 
     throw error;
@@ -47,16 +48,15 @@ const runTransaction = async (callback) => {
 
 // ================= ROLE CHECK =================
 
-const isStaff = (user) =>
-  ["owner", "admin"].includes(user.role);
+const isStaff = (user) => ["owner", "admin"].includes(user?.role);
 
 // ================= DISRUPTION ACCESS =================
 
-const getAccessibleDisruption = async (
-  disruptionId,
-  user,
-  session = null
-) => {
+const getAccessibleDisruption = async (disruptionId, user, session = null) => {
+  if (!user?.id) {
+    fail(401, "Authentication required");
+  }
+
   if (!mongoose.isObjectIdOrHexString(disruptionId)) {
     fail(400, "Invalid disruption ID");
   }
@@ -71,10 +71,8 @@ const getAccessibleDisruption = async (
 
   if (
     !isStaff(user) &&
-    (
-      user.role !== "learner" ||
-      disruption.learner.toString() !== user.id.toString()
-    )
+    (user.role !== "learner" ||
+      disruption.learner.toString() !== user.id.toString())
   ) {
     fail(403, "Access denied");
   }
@@ -87,31 +85,23 @@ const getAccessibleDisruption = async (
 const getAffectedLesson = async (
   disruption,
   session = null,
-  forCancellation = false
+  forCancellation = false,
 ) => {
   if (!disruption.isOpen) {
     fail(400, "Disruption is already closed");
   }
 
-  const lesson = await lessonModel
-    .findById(disruption.lesson)
-    .session(session);
+  const lesson = await lessonModel.findById(disruption.lesson).session(session);
 
   if (!lesson) {
     fail(404, "Lesson not found");
   }
 
-  if (
-    lesson.status !== "scheduled" ||
-    lesson.creditStatus !== "reserved"
-  ) {
+  if (lesson.status !== "scheduled" || lesson.creditStatus !== "reserved") {
     fail(400, "Lesson cannot be recovered");
   }
 
-  if (
-    lesson.currentDisruption?.toString() !==
-    disruption._id.toString()
-  ) {
+  if (lesson.currentDisruption?.toString() !== disruption._id.toString()) {
     fail(409, "Disruption reference mismatch");
   }
 
@@ -123,8 +113,16 @@ const getAffectedLesson = async (
     fail(404, "Enrollment not found");
   }
 
+  if (String(enrollment.learner) !== String(lesson.learner)) {
+    fail(409, "Lesson enrollment does not match learner");
+  }
+
   if (enrollment.practicalCredits.reserved < 1) {
     fail(400, "No reserved lesson credit found");
+  }
+
+  if (!forCancellation && ![30, 45, 60].includes(lesson.durationMins)) {
+    fail(400, "Invalid lesson duration");
   }
 
   // Cancellation should not depend on active enrollment
@@ -195,10 +193,11 @@ const findReplacement = async ({
 }) => {
   const start = new Date(startTime);
 
-  const end = new Date(
-    start.getTime() +
-    lesson.durationMins * 60 * 1000
-  );
+  if (!Number.isFinite(start.getTime())) {
+    fail(400, "Invalid start time");
+  }
+
+  const end = new Date(start.getTime() + lesson.durationMins * 60 * 1000);
 
   validateSlot(start, end);
 
@@ -210,11 +209,7 @@ const findReplacement = async ({
     session,
   });
 
-  if (
-    free.learnerBusy ||
-    !free.instructors.length ||
-    !free.vehicles.length
-  ) {
+  if (free.learnerBusy || !free.instructors.length || !free.vehicles.length) {
     return null;
   }
 
@@ -225,7 +220,7 @@ const findReplacement = async ({
     "instructor",
     start,
     session,
-    lesson._id
+    lesson._id,
   );
 
   // ================= RANK VEHICLES =================
@@ -235,25 +230,21 @@ const findReplacement = async ({
     "vehicle",
     start,
     session,
-    lesson._id
+    lesson._id,
   );
 
   // Retain original instructor if available
 
   const instructor =
     rankedInstructors.find(
-      (item) =>
-        item._id.toString() ===
-        lesson.instructor.toString()
+      (item) => item._id.toString() === lesson.instructor.toString(),
     ) || rankedInstructors[0];
 
   // Retain original vehicle if available
 
   const vehicle =
     rankedVehicles.find(
-      (item) =>
-        item._id.toString() ===
-        lesson.vehicle.toString()
+      (item) => item._id.toString() === lesson.vehicle.toString(),
     ) || rankedVehicles[0];
 
   return {
@@ -275,14 +266,11 @@ const resolveDisruption = async ({
   session,
 }) => {
   const timingChanged =
-    lesson.startTime.getTime() !==
-    selected.startTime.getTime();
+    lesson.startTime.getTime() !== selected.startTime.getTime();
 
   const resourceChanged =
-    lesson.instructor.toString() !==
-      selected.instructor._id.toString() ||
-    lesson.vehicle.toString() !==
-      selected.vehicle._id.toString();
+    lesson.instructor.toString() !== selected.instructor._id.toString() ||
+    lesson.vehicle.toString() !== selected.vehicle._id.toString();
 
   // ================= MAINTAIN HISTORY =================
 
@@ -325,10 +313,7 @@ const resolveDisruption = async ({
 
   // ================= REPLACE SLOT LOCKS =================
 
-  await replaceSlotLocks(
-    lesson,
-    session
-  );
+  await replaceSlotLocks(lesson, session);
 
   await lesson.save({ session });
 
@@ -336,11 +321,9 @@ const resolveDisruption = async ({
 
   disruption.recoveryTier = tier;
 
-  disruption.proposedInstructor =
-    selected.instructor._id;
+  disruption.proposedInstructor = selected.instructor._id;
 
-  disruption.proposedVehicle =
-    selected.vehicle._id;
+  disruption.proposedVehicle = selected.vehicle._id;
 
   disruption.status = "resolved";
   disruption.isOpen = false;
@@ -369,11 +352,7 @@ const resolveDisruption = async ({
 
 // ================= MOVE TO TIER 3 =================
 
-const moveToPriorityRescheduling = async (
-  disruption,
-  lesson,
-  session
-) => {
+const moveToPriorityRescheduling = async (disruption, lesson, session) => {
   disruption.recoveryTier = 3;
 
   disruption.status = "awaiting_reschedule";
@@ -381,8 +360,7 @@ const moveToPriorityRescheduling = async (
   disruption.proposedInstructor = null;
   disruption.proposedVehicle = null;
 
-  disruption.resolutionNote =
-    "Alternative lesson timing required";
+  disruption.resolutionNote = "Alternative lesson timing required";
 
   if (disruption.learnerConsent === "pending") {
     disruption.learnerConsent = "not_required";
@@ -393,10 +371,7 @@ const moveToPriorityRescheduling = async (
   // Original booking is no longer usable.
   // Release resources but preserve reserved credit.
 
-  await releaseSlots(
-    lesson._id,
-    session
-  );
+  await releaseSlots(lesson._id, session);
 
   // ================= SAVE CHANGES =================
 
@@ -419,24 +394,13 @@ const moveToPriorityRescheduling = async (
 
 // ================= THREE-TIER RECOVERY =================
 
-const executeRecovery = async (
-  disruption,
-  resolvedBy,
-  session
-) => {
-  const lesson = await getAffectedLesson(
-    disruption,
-    session
-  );
+const executeRecovery = async (disruption, resolvedBy, session) => {
+  const lesson = await getAffectedLesson(disruption, session);
 
   // Original lesson timing has passed
 
   if (lesson.startTime.getTime() <= Date.now()) {
-    return await moveToPriorityRescheduling(
-      disruption,
-      lesson,
-      session
-    );
+    return await moveToPriorityRescheduling(disruption, lesson, session);
   }
 
   // ================= TIER 1 =================
@@ -447,8 +411,7 @@ const executeRecovery = async (
     lesson,
     startTime: lesson.startTime,
 
-    instructorGender:
-      lesson.preferences.instructorGender,
+    instructorGender: lesson.preferences?.instructorGender ?? "any",
 
     session,
   });
@@ -482,7 +445,7 @@ const executeRecovery = async (
   // Find alternative instructor requiring learner consent
 
   if (
-    lesson.preferences.instructorGender !== "any" &&
+    (lesson.preferences?.instructorGender ?? "any") !== "any" &&
     disruption.learnerConsent !== "rejected"
   ) {
     const alternative = await findReplacement({
@@ -495,14 +458,12 @@ const executeRecovery = async (
     if (alternative) {
       disruption.recoveryTier = 2;
 
-      disruption.proposedInstructor =
-        alternative.instructor._id;
+      disruption.proposedInstructor = alternative.instructor._id;
 
-      disruption.proposedVehicle =
-        alternative.vehicle._id;
+      disruption.proposedVehicle = alternative.vehicle._id;
 
       disruption.preferenceConflict =
-        `Requested ${lesson.preferences.instructorGender} instructor, ` +
+        `Requested ${lesson.preferences?.instructorGender ?? "any"} instructor, ` +
         `available ${alternative.instructor.gender} instructor`;
 
       disruption.learnerConsent = "pending";
@@ -536,19 +497,12 @@ const executeRecovery = async (
 
   // No suitable replacement available
 
-  return await moveToPriorityRescheduling(
-    disruption,
-    lesson,
-    session
-  );
+  return await moveToPriorityRescheduling(disruption, lesson, session);
 };
 
 // ================= STAFF RECOVERY / RETRY =================
 
-export const recoverDisruption = async ({
-  disruptionId,
-  user,
-}) => {
+export const recoverDisruption = async ({ disruptionId, user }) => {
   if (!isStaff(user)) {
     fail(403, "Only staff can initiate recovery");
   }
@@ -557,14 +511,10 @@ export const recoverDisruption = async ({
     const disruption = await getAccessibleDisruption(
       disruptionId,
       user,
-      session
+      session,
     );
 
-    return await executeRecovery(
-      disruption,
-      user.id,
-      session
-    );
+    return await executeRecovery(disruption, user.id, session);
   });
 };
 
@@ -580,9 +530,7 @@ const createDisruption = async ({
   endDate,
 }) => {
   return await runTransaction(async (session) => {
-    const lesson = await lessonModel
-      .findById(lessonId)
-      .session(session);
+    const lesson = await lessonModel.findById(lessonId).session(session);
 
     if (
       !lesson ||
@@ -595,14 +543,9 @@ const createDisruption = async ({
     // ================= RECHECK AFFECTED RESOURCE =================
 
     const affectedResource =
-      type === "vehicle_breakdown"
-        ? lesson.vehicle
-        : lesson.instructor;
+      type === "vehicle_breakdown" ? lesson.vehicle : lesson.instructor;
 
-    if (
-      affectedResource.toString() !==
-      resourceId.toString()
-    ) {
+    if (affectedResource.toString() !== resourceId.toString()) {
       return null;
     }
 
@@ -648,7 +591,7 @@ const createDisruption = async ({
           reportedBy,
         },
       ],
-      { session }
+      { session },
     );
 
     // ================= UPDATE LESSON =================
@@ -675,10 +618,7 @@ export const handleResourceDisruption = async ({
 }) => {
   // ================= VALIDATE DISRUPTION TYPE =================
 
-  if (
-    !["vehicle_breakdown", "instructor_sickness"]
-      .includes(type)
-  ) {
+  if (!["vehicle_breakdown", "instructor_sickness"].includes(type)) {
     fail(400, "Invalid disruption type");
   }
 
@@ -694,10 +634,7 @@ export const handleResourceDisruption = async ({
 
   // ================= VALIDATE REASON =================
 
-  if (
-    typeof reason !== "string" ||
-    !reason.trim()
-  ) {
+  if (typeof reason !== "string" || !reason.trim()) {
     fail(400, "Disruption reason is required");
   }
 
@@ -705,29 +642,18 @@ export const handleResourceDisruption = async ({
 
   const from = new Date(startDate);
 
-  const until = endDate
-    ? new Date(endDate)
-    : null;
+  const until = endDate ? new Date(endDate) : null;
 
   if (
     Number.isNaN(from.getTime()) ||
-    (
-      until &&
-      (
-        Number.isNaN(until.getTime()) ||
-        until <= from
-      )
-    )
+    (until && (Number.isNaN(until.getTime()) || until <= from))
   ) {
     fail(400, "Invalid disruption period");
   }
 
   // ================= FIND AFFECTED LESSONS =================
 
-  const field =
-    type === "vehicle_breakdown"
-      ? "vehicle"
-      : "instructor";
+  const field = type === "vehicle_breakdown" ? "vehicle" : "instructor";
 
   const filter = {
     [field]: resourceId,
@@ -746,9 +672,7 @@ export const handleResourceDisruption = async ({
     };
   }
 
-  const affectedLessons = await lessonModel
-    .find(filter)
-    .sort({ startTime: 1 });
+  const affectedLessons = await lessonModel.find(filter).sort({ startTime: 1 });
 
   const results = [];
 
@@ -782,29 +706,23 @@ export const handleResourceDisruption = async ({
 
       // ================= INTERNAL RECOVERY =================
 
-      const result = await runTransaction(
-        async (session) => {
-          const current = await disruptionModel
-            .findById(disruption._id)
-            .session(session);
+      const result = await runTransaction(async (session) => {
+        const current = await disruptionModel
+          .findById(disruption._id)
+          .session(session);
 
-          if (!current) {
-            fail(404, "Disruption not found");
-          }
-
-          if (!current.isOpen) {
-            return {
-              disruption: current,
-            };
-          }
-
-          return await executeRecovery(
-            current,
-            reportedBy,
-            session
-          );
+        if (!current) {
+          fail(404, "Disruption not found");
         }
-      );
+
+        if (!current.isOpen) {
+          return {
+            disruption: current,
+          };
+        }
+
+        return await executeRecovery(current, reportedBy, session);
+      });
 
       // ================= STORE RECOVERY RESULT =================
 
@@ -813,12 +731,10 @@ export const handleResourceDisruption = async ({
 
         disruptionId: disruption._id,
 
-        recoveryTier:
-          result.disruption.recoveryTier,
+        recoveryTier: result.disruption.recoveryTier,
 
         status: result.disruption.status,
       });
-
     } catch (error) {
       results.push({
         lessonId: lesson._id,
@@ -837,25 +753,19 @@ export const handleResourceDisruption = async ({
   return {
     totalAffected: affectedLessons.length,
 
-    resolved: results.filter(
-      (item) => item.status === "resolved"
-    ).length,
+    resolved: results.filter((item) => item.status === "resolved").length,
 
     awaitingConsent: results.filter(
-      (item) => item.status === "awaiting_consent"
+      (item) => item.status === "awaiting_consent",
     ).length,
 
     awaitingReschedule: results.filter(
-      (item) => item.status === "awaiting_reschedule"
+      (item) => item.status === "awaiting_reschedule",
     ).length,
 
-    failed: results.filter(
-      (item) => item.status === "failed"
-    ).length,
+    failed: results.filter((item) => item.status === "failed").length,
 
-    skipped: results.filter(
-      (item) => item.status === "skipped"
-    ).length,
+    skipped: results.filter((item) => item.status === "skipped").length,
 
     results,
   };
@@ -863,14 +773,10 @@ export const handleResourceDisruption = async ({
 
 // ================= LEARNER CONSENT =================
 
-export const respondToDisruption = async ({
-  disruptionId,
-  accepted,
-  user,
-}) => {
+export const respondToDisruption = async ({ disruptionId, accepted, user }) => {
   // ================= VALIDATE LEARNER =================
 
-  if (user.role !== "learner") {
+  if (user?.role !== "learner") {
     fail(403, "Only learner can provide consent");
   }
 
@@ -882,17 +788,14 @@ export const respondToDisruption = async ({
     const disruption = await getAccessibleDisruption(
       disruptionId,
       user,
-      session
+      session,
     );
 
     if (disruption.status !== "awaiting_consent") {
       fail(400, "Disruption is not awaiting consent");
     }
 
-    const lesson = await getAffectedLesson(
-      disruption,
-      session
-    );
+    const lesson = await getAffectedLesson(disruption, session);
 
     disruption.consentAt = new Date();
 
@@ -901,11 +804,7 @@ export const respondToDisruption = async ({
     if (!accepted) {
       disruption.learnerConsent = "rejected";
 
-      return await moveToPriorityRescheduling(
-        disruption,
-        lesson,
-        session
-      );
+      return await moveToPriorityRescheduling(disruption, lesson, session);
     }
 
     // ================= LEARNER ACCEPTS REPLACEMENT =================
@@ -915,11 +814,7 @@ export const respondToDisruption = async ({
     // Original lesson timing has passed
 
     if (lesson.startTime.getTime() <= Date.now()) {
-      return await moveToPriorityRescheduling(
-        disruption,
-        lesson,
-        session
-      );
+      return await moveToPriorityRescheduling(disruption, lesson, session);
     }
 
     // ================= REVALIDATE PROPOSED RESOURCES =================
@@ -937,28 +832,17 @@ export const respondToDisruption = async ({
 
     const instructor = free.instructors.find(
       (item) =>
-        item._id.toString() ===
-        disruption.proposedInstructor?.toString()
+        item._id.toString() === disruption.proposedInstructor?.toString(),
     );
 
     const vehicle = free.vehicles.find(
-      (item) =>
-        item._id.toString() ===
-        disruption.proposedVehicle?.toString()
+      (item) => item._id.toString() === disruption.proposedVehicle?.toString(),
     );
 
     // ================= CHECK AVAILABILITY =================
 
-    if (
-      free.learnerBusy ||
-      !instructor ||
-      !vehicle
-    ) {
-      return await moveToPriorityRescheduling(
-        disruption,
-        lesson,
-        session
-      );
+    if (free.learnerBusy || !instructor || !vehicle) {
+      return await moveToPriorityRescheduling(disruption, lesson, session);
     }
 
     // ================= ASSIGN ACCEPTED REPLACEMENT =================
@@ -986,23 +870,14 @@ export const respondToDisruption = async ({
 
 // ================= PRIORITY AVAILABLE SLOTS =================
 
-export const getPrioritySlots = async ({
-  disruptionId,
-  date,
-  user,
-}) => {
+export const getPrioritySlots = async ({ disruptionId, date, user }) => {
   // ================= VALIDATE DATE =================
 
-  if (
-    typeof date !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(date)
-  ) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     fail(400, "Date must be in YYYY-MM-DD format");
   }
 
-  const parsedDate = new Date(
-    `${date}T00:00:00Z`
-  );
+  const parsedDate = new Date(`${date}T00:00:00Z`);
 
   if (
     Number.isNaN(parsedDate.getTime()) ||
@@ -1013,10 +888,7 @@ export const getPrioritySlots = async ({
 
   // ================= CHECK DISRUPTION =================
 
-  const disruption = await getAccessibleDisruption(
-    disruptionId,
-    user
-  );
+  const disruption = await getAccessibleDisruption(disruptionId, user);
 
   if (disruption.status !== "awaiting_reschedule") {
     fail(400, "Priority rescheduling is not required");
@@ -1026,16 +898,11 @@ export const getPrioritySlots = async ({
 
   // ================= SCHOOL WORKING HOURS =================
 
-  const dayStart = new Date(
-    `${date}T06:00:00+05:30`
-  );
+  const dayStart = new Date(`${date}T${SCHOOL_OPEN_TIME}:00+05:30`);
 
-  const dayEnd = new Date(
-    `${date}T20:00:00+05:30`
-  );
+  const dayEnd = new Date(`${date}T${SCHOOL_CLOSE_TIME}:00+05:30`);
 
-  const durationMs =
-    lesson.durationMins * 60 * 1000;
+  const durationMs = lesson.durationMins * 60 * 1000;
 
   const slots = [];
 
@@ -1052,9 +919,7 @@ export const getPrioritySlots = async ({
 
     const startTime = new Date(time);
 
-    const endTime = new Date(
-      time + durationMs
-    );
+    const endTime = new Date(time + durationMs);
 
     // ================= CHECK AVAILABLE RESOURCES =================
 
@@ -1064,26 +929,19 @@ export const getPrioritySlots = async ({
       startTime,
       endTime,
 
-      instructorGender:
-        lesson.preferences.instructorGender,
+      instructorGender: lesson.preferences?.instructorGender ?? "any",
     });
 
-    if (
-      !free.learnerBusy &&
-      free.instructors.length &&
-      free.vehicles.length
-    ) {
+    if (!free.learnerBusy && free.instructors.length && free.vehicles.length) {
       slots.push({
         startTime,
         endTime,
 
         durationMins: lesson.durationMins,
 
-        availableInstructors:
-          free.instructors.length,
+        availableInstructors: free.instructors.length,
 
-        availableVehicles:
-          free.vehicles.length,
+        availableVehicles: free.vehicles.length,
       });
     }
   }
@@ -1093,11 +951,7 @@ export const getPrioritySlots = async ({
 
 // ================= PRIORITY RESCHEDULING =================
 
-export const priorityReschedule = async ({
-  disruptionId,
-  startTime,
-  user,
-}) => {
+export const priorityReschedule = async ({ disruptionId, startTime, user }) => {
   // ================= VALIDATE TIMEZONE =================
 
   if (
@@ -1113,7 +967,7 @@ export const priorityReschedule = async ({
     const disruption = await getAccessibleDisruption(
       disruptionId,
       user,
-      session
+      session,
     );
 
     if (disruption.status !== "awaiting_reschedule") {
@@ -1122,10 +976,7 @@ export const priorityReschedule = async ({
 
     // ================= CHECK LESSON =================
 
-    const lesson = await getAffectedLesson(
-      disruption,
-      session
-    );
+    const lesson = await getAffectedLesson(disruption, session);
 
     // ================= FIND SUITABLE RESOURCES =================
 
@@ -1134,8 +985,7 @@ export const priorityReschedule = async ({
 
       startTime,
 
-      instructorGender:
-        lesson.preferences.instructorGender,
+      instructorGender: lesson.preferences?.instructorGender ?? "any",
 
       session,
     });
@@ -1163,17 +1013,10 @@ export const priorityReschedule = async ({
 
 // ================= FREE CANCELLATION =================
 
-export const cancelDisruptedLesson = async ({
-  disruptionId,
-  reason,
-  user,
-}) => {
+export const cancelDisruptedLesson = async ({ disruptionId, reason, user }) => {
   // ================= VALIDATE REASON =================
 
-  if (
-    typeof reason !== "string" ||
-    !reason.trim()
-  ) {
+  if (typeof reason !== "string" || !reason.trim()) {
     fail(400, "Cancellation reason is required");
   }
 
@@ -1183,16 +1026,12 @@ export const cancelDisruptedLesson = async ({
     const disruption = await getAccessibleDisruption(
       disruptionId,
       user,
-      session
+      session,
     );
 
     // ================= CHECK AFFECTED LESSON =================
 
-    const lesson = await getAffectedLesson(
-      disruption,
-      session,
-      true
-    );
+    const lesson = await getAffectedLesson(disruption, session, true);
 
     // ================= CHECK ENROLLMENT =================
 
@@ -1232,10 +1071,7 @@ export const cancelDisruptedLesson = async ({
 
     // ================= RELEASE SLOT LOCKS =================
 
-    await releaseSlots(
-      lesson._id,
-      session
-    );
+    await releaseSlots(lesson._id, session);
 
     // ================= CLOSE DISRUPTION =================
 
@@ -1276,8 +1112,7 @@ export const cancelDisruptedLesson = async ({
 
       refundedCredits: 1,
 
-      practicalCredits:
-        enrollment.practicalCredits,
+      practicalCredits: enrollment.practicalCredits,
     };
   });
 };

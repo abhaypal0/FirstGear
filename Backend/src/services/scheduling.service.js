@@ -1,10 +1,10 @@
-
 import mongoose from "mongoose";
 
 import instructorModel from "../models/instructor.model.js";
 import vehicleModel from "../models/vehicle.model.js";
 import slotLockModel from "../models/slotLock.model.js";
 import lessonModel from "../models/lesson.model.js";
+import trainingSessionModel from "../models/trainingSession.model.js";
 import enrollmentModel from "../models/enrollment.model.js";
 import userModel from "../models/user.model.js";
 
@@ -19,17 +19,12 @@ import {
 
 // ================= VALIDATE ENROLLMENT =================
 
-export const getBookingEnrollment = async (
-  enrollmentId,
-  user
-) => {
+export const getBookingEnrollment = async (enrollmentId, user) => {
   if (!mongoose.isObjectIdOrHexString(enrollmentId)) {
     fail(400, "Invalid enrollment ID");
   }
 
-  const enrollment = await enrollmentModel.findById(
-    enrollmentId
-  );
+  const enrollment = await enrollmentModel.findById(enrollmentId);
 
   if (!enrollment) {
     fail(404, "Enrollment not found");
@@ -39,10 +34,8 @@ export const getBookingEnrollment = async (
 
   if (
     !isStaff &&
-    (
-      user.role !== "learner" ||
-      enrollment.learner.toString() !== user.id.toString()
-    )
+    (user.role !== "learner" ||
+      enrollment.learner.toString() !== user.id.toString())
   ) {
     fail(403, "You cannot access this enrollment");
   }
@@ -86,11 +79,7 @@ const validatePreferences = (preferences, enrollment) => {
     pickupAddress = enrollment.pickupAddress || "",
   } = preferences;
 
-  if (
-    !["any", "male", "female", "other"].includes(
-      instructorGender
-    )
-  ) {
+  if (!["any", "male", "female", "other"].includes(instructorGender)) {
     fail(400, "Invalid instructor gender preference");
   }
 
@@ -98,19 +87,13 @@ const validatePreferences = (preferences, enrollment) => {
     fail(400, "Invalid home pickup preference");
   }
 
-  if (
-    homePickup &&
-    !enrollment.courseSnapshot.includesHomePickup
-  ) {
+  if (homePickup && !enrollment.courseSnapshot.includesHomePickup) {
     fail(400, "Home pickup is not included in this course");
   }
 
   if (
     homePickup &&
-    (
-      typeof pickupAddress !== "string" ||
-      !pickupAddress.trim()
-    )
+    (typeof pickupAddress !== "string" || !pickupAddress.trim())
   ) {
     fail(400, "Pickup address is required");
   }
@@ -143,16 +126,12 @@ export const getEligibleInstructors = async ({
     filter.gender = instructorGender;
   }
 
-  const instructors = await instructorModel
-    .find(filter)
-    .session(session);
+  const instructors = await instructorModel.find(filter).session(session);
 
   const activeUsers = await userModel
     .find({
       _id: {
-        $in: instructors.map(
-          (instructor) => instructor.user
-        ),
+        $in: instructors.map((instructor) => instructor.user),
       },
       role: "instructor",
       status: "active",
@@ -161,9 +140,7 @@ export const getEligibleInstructors = async ({
     .select("_id")
     .session(session);
 
-  const activeUserIds = new Set(
-    activeUsers.map((user) => user._id.toString())
-  );
+  const activeUserIds = new Set(activeUsers.map((user) => user._id.toString()));
 
   const start = getISTParts(startTime);
   const end = getISTParts(endTime);
@@ -181,14 +158,14 @@ export const getEligibleInstructors = async ({
       endClock <= instructor.workingHours.endTime;
 
     const weeklyOff = instructor.weeklyOffs.includes(
-      start.weekday.toLowerCase()
+      start.weekday.toLowerCase(),
     );
 
     const onLeave = instructor.leaves.some(
       (leave) =>
         leave.status === "approved" &&
         leave.startDate < endTime &&
-        leave.endDate > startTime
+        leave.endDate > startTime,
     );
 
     return withinShift && !weeklyOff && !onLeave;
@@ -212,17 +189,12 @@ export const getEligibleVehicles = async ({
     filter.hasDualControls = true;
   }
 
-  const vehicles = await vehicleModel
-    .find(filter)
-    .session(session);
+  const vehicles = await vehicleModel.find(filter).session(session);
 
   return vehicles.filter((vehicle) => {
     const validPUC =
       vehicle.fuelType === "electric" ||
-      (
-        vehicle.puc?.expiryDate &&
-        vehicle.puc.expiryDate > endTime
-      );
+      (vehicle.puc?.expiryDate && vehicle.puc.expiryDate > endTime);
 
     const validFitness =
       !vehicle.fitnessCertificate?.expiryDate ||
@@ -269,7 +241,8 @@ export const getFreeResources = async ({
     ],
   };
 
-  // Ignore current lesson during rescheduling
+  // Both practical lessons and training sessions use this collection.
+  // Ignore only the current practical lesson; training locks still count.
 
   if (excludeLessonId) {
     filter.lesson = {
@@ -277,36 +250,30 @@ export const getFreeResources = async ({
     };
   }
 
-  const locks = await slotLockModel
-    .find(filter)
-    .session(session);
+  const locks = await slotLockModel.find(filter).session(session).lean();
 
-  const learnerBusy = locks.some(
-    (lock) => lock.resourceType === "learner"
-  );
+  const learnerBusy = locks.some((lock) => lock.resourceType === "learner");
 
   const busyInstructors = new Set(
     locks
       .filter((lock) => lock.resourceType === "instructor")
-      .map((lock) => lock.resourceId.toString())
+      .map((lock) => lock.resourceId.toString()),
   );
 
   const busyVehicles = new Set(
     locks
       .filter((lock) => lock.resourceType === "vehicle")
-      .map((lock) => lock.resourceId.toString())
+      .map((lock) => lock.resourceId.toString()),
   );
 
   return {
     learnerBusy,
 
     instructors: instructors.filter(
-      (i) => !busyInstructors.has(i._id.toString())
+      (i) => !busyInstructors.has(i._id.toString()),
     ),
 
-    vehicles: vehicles.filter(
-      (v) => !busyVehicles.has(v._id.toString())
-    ),
+    vehicles: vehicles.filter((v) => !busyVehicles.has(v._id.toString())),
   };
 };
 
@@ -317,7 +284,7 @@ export const rankResources = async (
   field,
   startTime,
   session = null,
-  excludeLessonId = null
+  excludeLessonId = null,
 ) => {
   if (!resources.length) {
     return [];
@@ -325,16 +292,11 @@ export const rankResources = async (
 
   const parts = getISTParts(startTime);
 
-  const date =
-    `${parts.year}-${parts.month}-${parts.day}`;
+  const date = `${parts.year}-${parts.month}-${parts.day}`;
 
-  const dayStart = new Date(
-    `${date}T00:00:00+05:30`
-  );
+  const dayStart = new Date(`${date}T00:00:00+05:30`);
 
-  const dayEnd = new Date(
-    dayStart.getTime() + 24 * 60 * 60 * 1000
-  );
+  const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
 
   const filter = {
     [field]: {
@@ -347,11 +309,7 @@ export const rankResources = async (
     },
 
     status: {
-      $in: [
-        "scheduled",
-        "in_progress",
-        "completed",
-      ],
+      $in: ["scheduled", "in_progress", "completed"],
     },
   };
 
@@ -380,23 +338,42 @@ export const rankResources = async (
     .session(session);
 
   const workloadMap = new Map(
-    workload.map((item) => [
-      item._id.toString(),
-      item.totalMinutes,
-    ])
+    workload.map((item) => [item._id.toString(), item.totalMinutes]),
   );
 
+  // Include simulator/theory teaching in instructor workload balancing.
+  // Vehicle workloads remain practical-only.
+  if (field === "instructor") {
+    const trainingWorkload = await trainingSessionModel
+      .aggregate([
+        {
+          $match: {
+            instructor: { $in: resources.map((resource) => resource._id) },
+            startTime: { $gte: dayStart, $lt: dayEnd },
+            status: { $in: ["scheduled", "in_progress", "completed"] },
+          },
+        },
+        {
+          $group: {
+            _id: "$instructor",
+            totalMinutes: { $sum: "$durationMinutes" },
+          },
+        },
+      ])
+      .session(session);
+
+    for (const item of trainingWorkload) {
+      const id = item._id.toString();
+      workloadMap.set(id, (workloadMap.get(id) || 0) + item.totalMinutes);
+    }
+  }
+
   return [...resources].sort((a, b) => {
-    const aLoad =
-      workloadMap.get(a._id.toString()) || 0;
+    const aLoad = workloadMap.get(a._id.toString()) || 0;
 
-    const bLoad =
-      workloadMap.get(b._id.toString()) || 0;
+    const bLoad = workloadMap.get(b._id.toString()) || 0;
 
-    return (
-      aLoad - bLoad ||
-      a._id.toString().localeCompare(b._id.toString())
-    );
+    return aLoad - bLoad || a._id.toString().localeCompare(b._id.toString());
   });
 };
 
@@ -417,9 +394,7 @@ export const selectBestResources = async ({
 
   const start = new Date(startTime);
 
-  const end = new Date(
-    start.getTime() + durationMins * 60 * 1000
-  );
+  const end = new Date(start.getTime() + durationMins * 60 * 1000);
 
   validateSlot(start, end);
 
@@ -453,11 +428,7 @@ export const selectBestResources = async ({
     session,
   });
 
-  if (
-    free.learnerBusy ||
-    !free.instructors.length ||
-    !free.vehicles.length
-  ) {
+  if (free.learnerBusy || !free.instructors.length || !free.vehicles.length) {
     return null;
   }
 
@@ -468,7 +439,7 @@ export const selectBestResources = async ({
     "instructor",
     start,
     session,
-    excludeLessonId
+    excludeLessonId,
   );
 
   // Rank vehicles by daily usage
@@ -478,7 +449,7 @@ export const selectBestResources = async ({
     "vehicle",
     start,
     session,
-    excludeLessonId
+    excludeLessonId,
   );
 
   return {
@@ -497,10 +468,7 @@ export const getAvailableSlots = async ({
   preferences = {},
   user,
 }) => {
-  if (
-    typeof date !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(date)
-  ) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     fail(400, "Date must be in YYYY-MM-DD format");
   }
 
@@ -513,30 +481,19 @@ export const getAvailableSlots = async ({
     fail(400, "Invalid date");
   }
 
-  const enrollment = await getBookingEnrollment(
-    enrollmentId,
-    user
-  );
+  const enrollment = await getBookingEnrollment(enrollmentId, user);
 
-  const selectedPreferences = validatePreferences(
-    preferences,
-    enrollment
-  );
+  const selectedPreferences = validatePreferences(preferences, enrollment);
 
-  const { vehicleType, durationMins } =
-    enrollment.courseSnapshot;
+  const { vehicleType, durationMins } = enrollment.courseSnapshot;
 
   if (![30, 45, 60].includes(durationMins)) {
     fail(400, "Invalid lesson duration");
   }
 
-  const dayStart = new Date(
-    `${date}T06:00:00+05:30`
-  );
+  const dayStart = new Date(`${date}T06:00:00+05:30`);
 
-  const dayEnd = new Date(
-    `${date}T20:00:00+05:30`
-  );
+  const dayEnd = new Date(`${date}T20:00:00+05:30`);
 
   const durationMs = durationMins * 60 * 1000;
 
@@ -555,16 +512,13 @@ export const getAvailableSlots = async ({
 
     const startTime = new Date(time);
 
-    const endTime = new Date(
-      time + durationMs
-    );
+    const endTime = new Date(time + durationMs);
 
     const instructors = await getEligibleInstructors({
       vehicleType,
       startTime,
       endTime,
-      instructorGender:
-        selectedPreferences.instructorGender,
+      instructorGender: selectedPreferences.instructorGender,
     });
 
     const vehicles = await getEligibleVehicles({
@@ -580,11 +534,7 @@ export const getAvailableSlots = async ({
       endTime,
     });
 
-    if (
-      !free.learnerBusy &&
-      free.instructors.length &&
-      free.vehicles.length
-    ) {
+    if (!free.learnerBusy && free.instructors.length && free.vehicles.length) {
       availableSlots.push({
         startTime,
         endTime,
@@ -613,18 +563,11 @@ export const autoBookLesson = async ({
     fail(400, "Start time must include a timezone");
   }
 
-  const enrollment = await getBookingEnrollment(
-    enrollmentId,
-    user
-  );
+  const enrollment = await getBookingEnrollment(enrollmentId, user);
 
-  const selectedPreferences = validatePreferences(
-    preferences,
-    enrollment
-  );
+  const selectedPreferences = validatePreferences(preferences, enrollment);
 
-  const { vehicleType, durationMins } =
-    enrollment.courseSnapshot;
+  const { vehicleType, durationMins } = enrollment.courseSnapshot;
 
   // Maximum three attempts in case of slot conflicts
 
@@ -634,8 +577,7 @@ export const autoBookLesson = async ({
       vehicleType,
       durationMins,
       startTime,
-      instructorGender:
-        selectedPreferences.instructorGender,
+      instructorGender: selectedPreferences.instructorGender,
     });
 
     if (!selected) {
@@ -658,8 +600,5 @@ export const autoBookLesson = async ({
     }
   }
 
-  fail(
-    409,
-    "Slot is no longer available. Please try again"
-  );
+  fail(409, "Slot is no longer available. Please try again");
 };
