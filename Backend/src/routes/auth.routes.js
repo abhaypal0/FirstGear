@@ -11,21 +11,35 @@ import {
   googleLogin,
   googleFailure,
   getme,
-  logout
+  logout,
+  forgotPassword,
+  resetPassword,
 } from "../controllers/auth.controller.js";
 
 const router = express.Router();
 
-// Register
+// ================= REGISTER =================
+
 router.post("/register", limiter, register);
 
-// Login
+// ================= LOGIN =================
+
 router.post("/login", limiter, login);
 
-// Verify Email
+// ================= VERIFY EMAIL =================
+
 router.get("/verify-email", verifyEmail);
 
-// Google Authentication
+// ================= FORGOT PASSWORD =================
+
+router.post("/forgot-password", limiter, forgotPassword);
+
+// ================= RESET PASSWORD =================
+
+router.post("/reset-password", limiter, resetPassword);
+
+// ================= GOOGLE AUTHENTICATION =================
+
 router.get(
   "/google",
   passport.authenticate("google", {
@@ -34,7 +48,8 @@ router.get(
   }),
 );
 
-// Google Callback
+// ================= GOOGLE CALLBACK =================
+
 router.get(
   "/google/callback",
   passport.authenticate("google", {
@@ -44,13 +59,16 @@ router.get(
   googleLogin,
 );
 
-// Google Authentication Failure
+// ================= GOOGLE FAILURE =================
+
 router.get("/google/failure", googleFailure);
 
-// Get Current User
+// ================= CURRENT USER =================
+
 router.get("/get-me", authUser, getme);
 
-// Logout
+// ================= LOGOUT =================
+
 router.post("/logout", authUser, logout);
 
 export default router;
