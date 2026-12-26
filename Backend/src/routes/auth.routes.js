@@ -1,5 +1,5 @@
 import express from "express";
-import passport from "../config/passport.js";
+import passport from "../service/passport.js";
 
 import { limiter } from "../middleware/rate.limiter.js";
 import { authUser } from "../middleware/auth.middleware.js";
@@ -12,6 +12,8 @@ import {
   googleFailure,
   getme,
   logout,
+  getme,
+  logout
 } from "../controller/auth.controller.js";
 
 const router = express.Router();
