@@ -14,11 +14,18 @@ import {
   useNavigate,
 } from "react-router-dom";
 
-// Public website
+// ========================================
+// PUBLIC WEBSITE
+// ========================================
+
 import LandingPage from "./features/landing/pages/LandingPage.jsx";
 
-// Authentication
+// ========================================
+// AUTHENTICATION
+// ========================================
+
 import Login from "./features/auth/pages/Login.jsx";
+
 import Register from "./features/auth/pages/Register.jsx";
 
 import {
@@ -31,23 +38,53 @@ import {
   logoutOwner,
 } from "./features/auth/services/api.js";
 
-// Owner layout
+// ========================================
+// OWNER LAYOUT
+// ========================================
+
 import AppLayout from "./features/auth/components/layout/AppLayout.jsx";
 
-// Owner dashboard pages
+// ========================================
+// OWNER DASHBOARD PAGES
+// ========================================
+
 import OwnerDashboard from "./features/dashboard/pages/OwnerDashboard.jsx";
+
 import Courses from "./features/dashboard/pages/Courses.jsx";
+
 import Enquiries from "./features/dashboard/pages/Enquiries.jsx";
+
 import Timetable from "./features/dashboard/pages/Timetable.jsx";
+
 import Learners from "./features/dashboard/pages/Learners.jsx";
+
 import LicenceTracker from "./features/dashboard/pages/LicenceTracker.jsx";
+
 import Vehicles from "./features/dashboard/pages/Vehicles.jsx";
+
 import Instructors from "./features/dashboard/pages/Instructors.jsx";
+
 import Payments from "./features/dashboard/pages/Payments.jsx";
 
-// Role-specific portals
+// ========================================
+// ROLE SPECIFIC PORTALS
+// ========================================
+
 import LearnerPortal from "./features/portals/pages/LearnerPortal.jsx";
+
 import InstructorPortal from "./features/portals/pages/InstructorPortal.jsx";
+
+// ========================================
+// OPERATIONS
+// ========================================
+
+import NotificationCentre from "./features/operations/pages/NotificationCentre.jsx";
+
+import SkillAssessments from "./features/operations/pages/SkillAssessments.jsx";
+
+import LessonRescheduling from "./features/operations/pages/LessonRescheduling.jsx";
+
+import OperationsLauncher from "./features/operations/components/OperationsUI.jsx";
 
 // ========================================
 // SESSION STATUS
@@ -114,7 +151,7 @@ function SessionStatus({
 }
 
 // ========================================
-// ROLE-PROTECTED ROUTE
+// PROTECTED ROUTE
 // ========================================
 
 function ProtectedRoute({
@@ -134,16 +171,28 @@ function ProtectedRoute({
   }
 
   if (!isAuthenticated()) {
-    return <Navigate to="/login" replace />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+      />
+    );
   }
 
   const user = getAuthSession();
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+      />
+    );
   }
 
-  if (!allowedRoles.includes(user.role)) {
+  if (
+    !allowedRoles.includes(user.role)
+  ) {
     return (
       <Navigate
         to={getRoleHome(user)}
@@ -152,7 +201,13 @@ function ProtectedRoute({
     );
   }
 
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+
+      <OperationsLauncher />
+    </>
+  );
 }
 
 // ========================================
@@ -193,6 +248,7 @@ function PublicRoute({
 
 function LogoutPage() {
   const navigate = useNavigate();
+
   const logoutRequest = useRef(null);
 
   const [error, setError] = useState("");
@@ -201,8 +257,9 @@ function LogoutPage() {
     let active = true;
 
     if (!logoutRequest.current) {
-      logoutRequest.current = Promise.resolve()
-        .then(() => logoutOwner());
+      logoutRequest.current =
+        Promise.resolve()
+          .then(() => logoutOwner());
     }
 
     logoutRequest.current
@@ -216,7 +273,8 @@ function LogoutPage() {
       .catch((err) => {
         if (active) {
           setError(
-            err.message || "Unable to sign out."
+            err.message ||
+              "Unable to sign out."
           );
         }
       });
@@ -240,7 +298,9 @@ function LogoutPage() {
 
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() =>
+                window.location.reload()
+              }
               className="mt-4 rounded-xl bg-[#FFB800] px-5 py-3 text-sm font-semibold"
             >
               Retry logout
@@ -265,18 +325,23 @@ function LogoutPage() {
 
 export default function App() {
   const [status, setStatus] = useState(
-    USE_LIVE_AUTH ? "checking" : "ready"
+    USE_LIVE_AUTH
+      ? "checking"
+      : "ready"
   );
 
   const [error, setError] = useState("");
 
-  const [requestVersion, setRequestVersion] =
-    useState(0);
+  const [
+    requestVersion,
+    setRequestVersion,
+  ] = useState(0);
 
   useEffect(() => {
     if (!USE_LIVE_AUTH) return;
 
-    const controller = new AbortController();
+    const controller =
+      new AbortController();
 
     restoreAuthSession({
       signal: controller.signal,
@@ -287,18 +352,19 @@ export default function App() {
           setError("");
         }
       })
-      .catch((err) => {
+      .catch((error) => {
         if (!controller.signal.aborted) {
           setStatus("error");
 
           setError(
-            err.message ||
+            error.message ||
               "Server connection failed."
           );
         }
       });
 
-    return () => controller.abort();
+    return () =>
+      controller.abort();
   }, [requestVersion]);
 
   function retrySession() {
@@ -312,14 +378,18 @@ export default function App() {
 
   const sessionProps = {
     status,
+
     error,
+
     onRetry: retrySession,
   };
 
   return (
     <BrowserRouter>
       <Routes>
-        {/* PUBLIC WEBSITE */}
+        {/* ========================================
+            PUBLIC WEBSITE
+        ======================================== */}
 
         <Route
           path="/"
@@ -350,12 +420,16 @@ export default function App() {
             status === "ready" ? (
               <LogoutPage />
             ) : (
-              <SessionStatus {...sessionProps} />
+              <SessionStatus
+                {...sessionProps}
+              />
             )
           }
         />
 
-        {/* OWNER AND ADMIN ONLY */}
+        {/* ========================================
+            OWNER AND ADMIN DASHBOARD
+        ======================================== */}
 
         <Route
           element={
@@ -413,7 +487,9 @@ export default function App() {
           </Route>
         </Route>
 
-        {/* LEARNER ONLY */}
+        {/* ========================================
+            LEARNER PORTAL
+        ======================================== */}
 
         <Route
           element={
@@ -439,7 +515,9 @@ export default function App() {
           />
         </Route>
 
-        {/* INSTRUCTOR ONLY */}
+        {/* ========================================
+            INSTRUCTOR PORTAL
+        ======================================== */}
 
         <Route
           element={
@@ -465,11 +543,91 @@ export default function App() {
           />
         </Route>
 
-        {/* UNKNOWN ROUTES */}
+        {/* ========================================
+            NOTIFICATION CENTRE
+        ======================================== */}
+
+        <Route
+          element={
+            <ProtectedRoute
+              {...sessionProps}
+              allowedRoles={[
+                "owner",
+                "admin",
+                "learner",
+                "instructor",
+              ]}
+            />
+          }
+        >
+          <Route
+            path="/notifications"
+            element={
+              <NotificationCentre />
+            }
+          />
+        </Route>
+
+        {/* ========================================
+            SKILL ASSESSMENTS
+        ======================================== */}
+
+        <Route
+          element={
+            <ProtectedRoute
+              {...sessionProps}
+              allowedRoles={[
+                "owner",
+                "admin",
+                "instructor",
+              ]}
+            />
+          }
+        >
+          <Route
+            path="/assessments"
+            element={
+              <SkillAssessments />
+            }
+          />
+        </Route>
+
+        {/* ========================================
+            LESSON RESCHEDULING
+        ======================================== */}
+
+        <Route
+          element={
+            <ProtectedRoute
+              {...sessionProps}
+              allowedRoles={[
+                "owner",
+                "admin",
+                "learner",
+              ]}
+            />
+          }
+        >
+          <Route
+            path="/rescheduling"
+            element={
+              <LessonRescheduling />
+            }
+          />
+        </Route>
+
+        {/* ========================================
+            UNKNOWN ROUTES
+        ======================================== */}
 
         <Route
           path="*"
-          element={<Navigate to="/" replace />}
+          element={
+            <Navigate
+              to="/"
+              replace
+            />
+          }
         />
       </Routes>
     </BrowserRouter>
