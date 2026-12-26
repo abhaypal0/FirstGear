@@ -10,7 +10,6 @@ const requiredEnv = [
   // Google OAuth2
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
-  "GOOGLE_CALLBACK_URL",
 
   // Redis
   "REDIS_PASSWORD",
@@ -29,7 +28,7 @@ export const config = {
   // Server
   PORT: Number(process.env.PORT || 5000),
   NODE_ENV: process.env.NODE_ENV || "development",
-  CLIENT_URL: process.env.CLIENT_URL,
+  CLIENT_URL: process.env.CLIENT_URL.replace(/\/+$/, ""),
   SERVER_URL: process.env.SERVER_URL,
 
   // MongoDB
@@ -44,7 +43,7 @@ export const config = {
   // Google OAuth2
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
-  GOOGLE_CALLBACK_URL: process.env.GOOGLE_CALLBACK_URL,
+  GOOGLE_CALLBACK_URL: process.env.GOOGLE_CALLBACK_URL || `${process.env.SERVER_URL.replace(/\/+$/, "")}/api/auth/google/callback`,
 
   // Redis
   REDIS_HOST: process.env.REDIS_HOST,

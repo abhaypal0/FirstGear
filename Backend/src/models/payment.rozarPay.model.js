@@ -258,7 +258,7 @@ paymentSchema.index(
 // ================= EXPORT MODEL =================
 
 const paymentModel = mongoose.model(
-  "Payment",
+  "razorpayPayment",
   paymentSchema
 );
 

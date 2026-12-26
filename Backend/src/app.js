@@ -3,6 +3,10 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+
 import { config } from "./config/config.js";
 
 // ================= ERROR MIDDLEWARE =================
@@ -10,6 +14,8 @@ import { config } from "./config/config.js";
 import { errorHandler, notFound } from "./middlewares/error.middleware.js";
 
 // ================= ROUTES =================
+
+import { razorpayWebhook } from "./controllers/payment.rozarpay.controller.js";
 
 import authRoutes from "./routes/auth.routes.js";
 import courseRoutes from "./routes/course.routes.js";
@@ -33,6 +39,12 @@ import dashboardRoutes from "./routes/dashboard.routes.js";
 // ================= INITIALIZE EXPRESS =================
 
 const app = express();
+
+app.post(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json" }),
+  razorpayWebhook
+);
 
 // ================= GLOBAL MIDDLEWARE =================
 
@@ -135,6 +147,31 @@ app.use("/api/simulators", simulatorRoutes);
 // ================= DASHBOARD ROUTES =================
 
 app.use("/api/dashboard", dashboardRoutes);
+
+
+
+// ================= FRONTEND HOSTING =================
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const frontendPath = path.resolve(
+  __dirname,
+  "../../frontend/dist"
+);
+
+if (config.NODE_ENV === "production") {
+  app.use(express.static(frontendPath));
+
+  app.get("/{*splat}", (req, res, next) => {
+    if (req.path === "/api" || req.path.startsWith("/api/")) {
+      return next();
+    }
+
+    return res.sendFile(
+      path.join(frontendPath, "index.html")
+    );
+  });
+}
 
 // ================= ERROR HANDLING =================
 
