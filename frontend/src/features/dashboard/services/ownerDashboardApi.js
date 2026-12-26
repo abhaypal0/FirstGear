@@ -1,8 +1,6 @@
-import { apiRequest } from "../../../services/api.js";
-
 import {
-  getEnrollmentDirectory,
-} from "./learnerPaymentsApi.js";
+  apiRequest,
+} from "../../../services/api.js";
 
 import {
   getVehicles,
@@ -16,13 +14,27 @@ import {
   istMinutes,
 } from "./timetableApi.js";
 
-import {
-  getRTORecords,
-  getExpiry,
-} from "./rtoApi.js";
+// ========================================
+// DASHBOARD PERIODS
+// ========================================
+
+export const DASHBOARD_PERIODS = [
+  {
+    id: "today",
+    label: "Today",
+  },
+  {
+    id: "week",
+    label: "Week",
+  },
+  {
+    id: "month",
+    label: "Month",
+  },
+];
 
 // ========================================
-// FORMATTERS
+// NUMBER FORMATTING
 // ========================================
 
 export function formatDashboardMoney(paise) {
@@ -37,6 +49,7 @@ export function formatDashboardMoney(paise) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
+    minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(Number(paise) / 100);
 }
@@ -50,10 +63,36 @@ export function formatDashboardNumber(value) {
     return "—";
   }
 
-  return new Intl.NumberFormat("en-IN").format(
-    Number(value)
-  );
+  return new Intl.NumberFormat("en-IN", {
+    maximumFractionDigits: 2,
+  }).format(Number(value));
 }
+
+export function formatDashboardPercentage(value) {
+  if (
+    value === null ||
+    value === undefined ||
+    !Number.isFinite(Number(value))
+  ) {
+    return "—";
+  }
+
+  return `${formatDashboardNumber(value)}%`;
+}
+
+export function formatDashboardStatus(value) {
+  return String(value || "Unknown")
+    .replaceAll("_", " ")
+    .replace(
+      /\b\w/g,
+      (character) =>
+        character.toUpperCase()
+    );
+}
+
+// ========================================
+// DATE FORMATTING
+// ========================================
 
 export function formatDashboardDate(value) {
   if (!value) return "—";
@@ -89,107 +128,160 @@ export function formatDashboardTime(value) {
   }).format(date);
 }
 
-export function formatDashboardStatus(value) {
-  return String(value || "Unknown")
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (character) =>
-      character.toUpperCase()
-    );
+export function formatChartDate(value) {
+  if (!value) return "—";
+
+  const date = new Date(
+    `${value}T00:00:00+05:30`
+  );
+
+  if (!Number.isFinite(date.getTime())) {
+    return "—";
+  }
+
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+  }).format(date);
+}
+
+export function formatDashboardRange(range) {
+  if (
+    !range?.start ||
+    !range?.endExclusive
+  ) {
+    return "Date range unavailable";
+  }
+
+  const start = new Date(range.start);
+
+  const end = new Date(
+    new Date(range.endExclusive).getTime() - 1
+  );
+
+  if (
+    !Number.isFinite(start.getTime()) ||
+    !Number.isFinite(end.getTime())
+  ) {
+    return "Date range unavailable";
+  }
+
+  const firstDate =
+    formatDashboardDate(start);
+
+  const lastDate =
+    formatDashboardDate(end);
+
+  return firstDate === lastDate
+    ? `${firstDate} · IST`
+    : `${firstDate} – ${lastDate} · IST`;
 }
 
 // ========================================
-// CRM AND INSTRUCTOR APIs
+// NEW DASHBOARD SUMMARY API
+// ========================================
+
+export async function getOwnerDashboard(
+  period = "today",
+  signal
+) {
+  const validPeriod =
+    DASHBOARD_PERIODS.some(
+      (item) => item.id === period
+    );
+
+  if (!validPeriod) {
+    throw new Error(
+      "Invalid dashboard period."
+    );
+  }
+
+  const response = await apiRequest(
+    `/dashboard/summary?period=${encodeURIComponent(period)}`,
+    {
+      signal,
+    }
+  );
+
+  if (
+    !response?.dashboard ||
+    response.dashboard.period !== period
+  ) {
+    throw new Error(
+      "Invalid dashboard summary response."
+    );
+  }
+
+  return {
+    ...response.dashboard,
+
+    fetchedAt:
+      new Date().toISOString(),
+  };
+}
+
+// ========================================
+// RECENT ENQUIRIES API
 // ========================================
 
 async function getRecentEnquiries(signal) {
   const response = await apiRequest(
     "/leads?page=1&limit=5",
-    { signal }
+    {
+      signal,
+    }
   );
 
   if (!Array.isArray(response.leads)) {
-    throw new Error("Invalid enquiries response.");
+    throw new Error(
+      "Invalid enquiries response."
+    );
   }
 
   return response.leads;
 }
 
-async function getCRMStatistics(signal) {
-  const response = await apiRequest(
-    "/leads/stats",
-    { signal }
-  );
-
-  if (!response.stats) {
-    throw new Error("CRM statistics were not returned.");
-  }
-
-  return response.stats;
-}
-
-async function getStaffStatistics(signal) {
-  const response = await apiRequest(
-    "/instructors/stats",
-    { signal }
-  );
-
-  if (!response.stats) {
-    throw new Error(
-      "Instructor statistics were not returned."
-    );
-  }
-
-  return response.stats;
-}
-
 // ========================================
-// LOAD DASHBOARD DATA
+// ADDITIONAL DASHBOARD DETAILS
 // ========================================
 
-export async function getOwnerDashboard(signal) {
+export async function getOwnerDashboardDetails(
+  signal
+) {
   const requests = [
-    {
-      key: "lessons",
-      label: "Lessons",
-      load: () => getLessons(signal),
-    },
-    {
-      key: "enrollments",
-      label: "Enrollments and payments",
-      load: () => getEnrollmentDirectory(signal),
-    },
-    {
-      key: "licences",
-      label: "Licence records",
-      load: () => getRTORecords(signal),
-    },
-    {
-      key: "vehicles",
-      label: "Vehicles",
-      load: () => getVehicles(signal),
-    },
-    {
-      key: "instructors",
-      label: "Instructor statistics",
-      load: () => getStaffStatistics(signal),
-    },
     {
       key: "enquiries",
       label: "Recent enquiries",
-      load: () => getRecentEnquiries(signal),
+
+      load: () =>
+        getRecentEnquiries(signal),
     },
+
     {
-      key: "crm",
-      label: "CRM statistics",
-      load: () => getCRMStatistics(signal),
+      key: "lessons",
+      label: "Lesson schedule",
+
+      load: () =>
+        getLessons(signal),
+    },
+
+    {
+      key: "vehicles",
+      label: "Vehicle availability",
+
+      load: () =>
+        getVehicles(signal),
     },
   ];
 
-  const results = await Promise.allSettled(
-    requests.map(({ load }) =>
-      Promise.resolve().then(load)
-    )
-  );
+  const results =
+    await Promise.allSettled(
+      requests.map(
+        ({ load }) =>
+          Promise.resolve().then(load)
+      )
+    );
 
   if (signal?.aborted) {
     throw new DOMException(
@@ -198,383 +290,260 @@ export async function getOwnerDashboard(signal) {
     );
   }
 
-  const dashboard = {
-    lessons: null,
-    enrollments: null,
-    licences: null,
-    vehicles: null,
-    instructors: null,
+  const details = {
     enquiries: null,
-    crm: null,
+
+    lessons: null,
+
+    vehicles: null,
 
     errors: [],
-    fetchedAt: new Date().toISOString(),
+
+    fetchedAt:
+      new Date().toISOString(),
   };
 
-  results.forEach((result, index) => {
-    const request = requests[index];
+  results.forEach(
+    (result, index) => {
+      const request =
+        requests[index];
 
-    if (result.status === "fulfilled") {
-      dashboard[request.key] = result.value;
-    } else {
-      dashboard.errors.push({
-        key: request.key,
-        label: request.label,
-        message:
-          result.reason?.message ||
-          "Unable to load data.",
-      });
+      if (
+        result.status === "fulfilled"
+      ) {
+        details[request.key] =
+          result.value;
+      } else {
+        details.errors.push({
+          key: request.key,
+
+          label: request.label,
+
+          message:
+            result.reason?.message ||
+            "Unable to load records.",
+        });
+      }
     }
-  });
+  );
 
-  return dashboard;
+  return details;
 }
 
 // ========================================
-// PAYMENT CALCULATIONS
+// UPCOMING LESSONS
 // ========================================
 
-function enrollmentDue(enrollment) {
-  return Math.max(
-    0,
-    Number(enrollment.totalFeePaise || 0) -
-      Number(enrollment.paidAmountPaise || 0)
-  );
-}
-
-function calculateFinance(enrollments) {
-  if (!Array.isArray(enrollments)) {
-    return null;
-  }
-
-  const activeBalances = enrollments.filter(
-    (enrollment) =>
-      enrollment.status !== "cancelled"
-  );
-
-  const pendingEnrollments = activeBalances.filter(
-    (enrollment) => enrollmentDue(enrollment) > 0
-  );
-
-  const pendingLearners = new Set(
-    pendingEnrollments
-      .map(
-        (enrollment) =>
-          recordId(enrollment.learner) ||
-          enrollment.learnerId
-      )
-      .filter(Boolean)
-  ).size;
-
-  const collectedPaise = enrollments.reduce(
-    (total, enrollment) =>
-      total + Number(enrollment.paidAmountPaise || 0),
-    0
-  );
-
-  const outstandingPaise = activeBalances.reduce(
-    (total, enrollment) =>
-      total + enrollmentDue(enrollment),
-    0
-  );
-
-  return {
-    collectedPaise,
-    outstandingPaise,
-    pendingLearners,
-
-    pendingEnrollments: pendingEnrollments.length,
-
-    activeEnrollments: enrollments.filter(
-      (enrollment) => enrollment.status === "active"
-    ).length,
-
-    totalLearners: new Set(
-      enrollments
-        .map(
-          (enrollment) =>
-            recordId(enrollment.learner) ||
-            enrollment.learnerId
-        )
-        .filter(Boolean)
-    ).size,
-
-    totalEnrollments: enrollments.length,
-  };
-}
-
-// ========================================
-// COURSE COLLECTIONS
-// ========================================
-
-function calculateCourseCollections(enrollments) {
-  if (!Array.isArray(enrollments)) {
-    return null;
-  }
-
-  const groupedCourses = new Map();
-
-  enrollments.forEach((enrollment) => {
-    const courseId = recordId(enrollment.course);
-
-    const name =
-      enrollment.courseSnapshot?.name ||
-      enrollment.course?.name ||
-      "Other course";
-
-    const key = courseId || name;
-
-    const existing = groupedCourses.get(key) || {
-      id: key,
-      name,
-      collectedPaise: 0,
-      outstandingPaise: 0,
-      enrollments: 0,
-    };
-
-    existing.collectedPaise += Number(
-      enrollment.paidAmountPaise || 0
-    );
-
-    if (enrollment.status !== "cancelled") {
-      existing.outstandingPaise += enrollmentDue(
-        enrollment
-      );
-    }
-
-    existing.enrollments += 1;
-
-    groupedCourses.set(key, existing);
-  });
-
-  return [...groupedCourses.values()].sort(
-    (a, b) => b.collectedPaise - a.collectedPaise
-  );
-}
-
-// ========================================
-// TODAY'S LESSONS
-// ========================================
-
-function calculateLessons(lessons, now) {
+export function getUpcomingLessons(
+  lessons,
+  now = Date.now()
+) {
   if (!Array.isArray(lessons)) {
     return null;
   }
 
-  const today = istDate(now);
+  const today =
+    istDate(now);
 
-  const todayLessons = lessons.filter(
-    (lesson) =>
-      istDate(lesson.startTime) === today
-  );
+  return lessons
+    .filter((lesson) => {
+      const startTime =
+        new Date(
+          lesson.startTime
+        ).getTime();
 
-  const upcoming = todayLessons
-    .filter(
-      (lesson) =>
+      return (
+        Number.isFinite(startTime) &&
         lesson.status === "scheduled" &&
-        new Date(lesson.startTime).getTime() > now
-    )
+        startTime > now &&
+        istDate(startTime) === today
+      );
+    })
     .sort(
-      (a, b) =>
-        new Date(a.startTime) -
-        new Date(b.startTime)
+      (first, second) =>
+        new Date(first.startTime) -
+        new Date(second.startTime)
     )
     .slice(0, 5);
-
-  return {
-    total: todayLessons.filter(
-      (lesson) => lesson.status !== "cancelled"
-    ).length,
-
-    completed: todayLessons.filter(
-      (lesson) => lesson.status === "completed"
-    ).length,
-
-    scheduled: todayLessons.filter(
-      (lesson) => lesson.status === "scheduled"
-    ).length,
-
-    inProgress: todayLessons.filter(
-      (lesson) => lesson.status === "in_progress"
-    ).length,
-
-    cancelled: todayLessons.filter(
-      (lesson) => lesson.status === "cancelled"
-    ).length,
-
-    noShow: todayLessons.filter(
-      (lesson) => lesson.status === "no_show"
-    ).length,
-
-    upcoming,
-  };
 }
 
 // ========================================
-// AVAILABLE CARS
+// CURRENT CAR AVAILABILITY
 // ========================================
 
-function calculateFleet(vehicles, lessons, now) {
-  if (!Array.isArray(vehicles)) {
+export function calculateAvailableCars(
+  vehicles,
+  lessons,
+  now = Date.now()
+) {
+  if (
+    !Array.isArray(vehicles) ||
+    !Array.isArray(lessons)
+  ) {
     return null;
   }
 
+  const currentTime =
+    new Date(now);
+
+  const minutes =
+    istMinutes(currentTime);
+
   const schoolOpen =
-    istMinutes(now) >= 6 * 60 &&
-    istMinutes(now) < 20 * 60;
+    minutes >= 6 * 60 &&
+    minutes < 20 * 60;
 
-  const eligibleCars = getEligibleVehicles(
-    vehicles,
-    "car",
-    new Date(now).toISOString()
-  );
+  // Reuse existing vehicle eligibility
+  // rules from timetable service.
 
-  let freeCars = null;
+  const eligibleCars =
+    getEligibleVehicles(
+      vehicles,
+      "car",
+      currentTime.toISOString()
+    );
 
-  if (Array.isArray(lessons)) {
-    const occupiedVehicles = new Set(
+  const occupiedVehicles =
+    new Set(
       lessons
         .filter((lesson) => {
-          if (lesson.status === "cancelled") {
-            return false;
+          const start =
+            new Date(
+              lesson.startTime
+            ).getTime();
+
+          const end =
+            new Date(
+              lesson.endTime
+            ).getTime();
+
+          if (
+            lesson.status === "in_progress"
+          ) {
+            return true;
           }
 
-          const start = new Date(
-            lesson.startTime
-          ).getTime();
-
-          const end = new Date(
-            lesson.endTime
-          ).getTime();
-
           return (
+            lesson.status === "scheduled" &&
+            Number.isFinite(start) &&
+            Number.isFinite(end) &&
             start <= now &&
-            (
-              end > now ||
-              lesson.status === "in_progress"
-            )
+            end > now
           );
         })
-        .map((lesson) => recordId(lesson.vehicle))
+        .map(
+          (lesson) =>
+            recordId(lesson.vehicle)
+        )
         .filter(Boolean)
     );
 
-    freeCars = eligibleCars.filter(
-      (vehicle) =>
-        !occupiedVehicles.has(recordId(vehicle))
-    ).length;
-  }
+  const freeCars = eligibleCars.filter(
+    (vehicle) =>
+      !occupiedVehicles.has(
+        recordId(vehicle)
+      )
+  );
 
   return {
-    total: vehicles.length,
+    eligibleCars:
+      eligibleCars.length,
 
-    cars: vehicles.filter(
-      (vehicle) => vehicle.vehicleType === "car"
-    ).length,
+    freeCars:
+      freeCars.length,
 
-    scooters: vehicles.filter(
-      (vehicle) => vehicle.vehicleType === "scooter"
-    ).length,
+    occupiedCars:
+      eligibleCars.length -
+      freeCars.length,
 
-    active: vehicles.filter(
-      (vehicle) => vehicle.status === "active"
-    ).length,
-
-    maintenance: vehicles.filter(
-      (vehicle) => vehicle.status === "maintenance"
-    ).length,
-
-    breakdown: vehicles.filter(
-      (vehicle) => vehicle.status === "breakdown"
-    ).length,
-
-    inactive: vehicles.filter(
-      (vehicle) => vehicle.status === "inactive"
-    ).length,
-
-    eligibleCars: eligibleCars.length,
-    freeCars,
     schoolOpen,
   };
 }
 
 // ========================================
-// LICENCE EXPIRY
+// LICENCE EXPIRY HELPERS
 // ========================================
 
-function calculateLicences(records) {
-  if (!Array.isArray(records)) {
+export function getExpiryDays(
+  expiryDate,
+  now = Date.now()
+) {
+  const expiry =
+    new Date(expiryDate);
+
+  if (
+    !expiryDate ||
+    !Number.isFinite(expiry.getTime())
+  ) {
     return null;
   }
 
-  const alerts = records
-    .map((record) => ({
-      record,
-      expiry: getExpiry(record),
-    }))
-    .filter(
-      ({ expiry }) =>
-        expiry.warning || expiry.expired
-    )
-    .sort(
-      (a, b) => a.expiry.days - b.expiry.days
+  const currentDay =
+    Date.parse(
+      `${istDate(now)}T00:00:00+05:30`
     );
 
-  return {
-    total: records.length,
+  const expiryDay =
+    Date.parse(
+      `${istDate(expiry)}T00:00:00+05:30`
+    );
 
-    expiring: alerts.filter(
-      ({ expiry }) => expiry.warning
-    ).length,
+  return Math.round(
+    (expiryDay - currentDay) /
+      86400000
+  );
+}
 
-    expired: alerts.filter(
-      ({ expiry }) => expiry.expired
-    ).length,
+export function getUrgentLicenceCount(
+  alerts,
+  now = Date.now()
+) {
+  if (!Array.isArray(alerts)) {
+    return null;
+  }
 
-    alerts: alerts.slice(0, 5),
-  };
+  return alerts.filter(
+    (alert) => {
+      const days =
+        getExpiryDays(
+          alert.expiryDate,
+          now
+        );
+
+      return (
+        days !== null &&
+        days >= 0 &&
+        days <= 15 &&
+        alert.status !== "expired"
+      );
+    }
+  ).length;
 }
 
 // ========================================
-// FINAL DASHBOARD METRICS
+// LESSON COMPLETION RATE
 // ========================================
 
-export function calculateDashboardMetrics(
-  dashboard,
-  now = Date.now()
+export function calculateCompletionRate(
+  lessons
 ) {
-  if (!dashboard) {
-    return {
-      lessons: null,
-      finance: null,
-      courses: null,
-      fleet: null,
-      licences: null,
-    };
+  if (
+    !lessons ||
+    !Number.isFinite(lessons.total) ||
+    !Number.isFinite(lessons.completed)
+  ) {
+    return null;
   }
 
-  return {
-    lessons: calculateLessons(
-      dashboard.lessons,
-      now
-    ),
+  if (lessons.total === 0) {
+    return null;
+  }
 
-    finance: calculateFinance(
-      dashboard.enrollments
-    ),
-
-    courses: calculateCourseCollections(
-      dashboard.enrollments
-    ),
-
-    fleet: calculateFleet(
-      dashboard.vehicles,
-      dashboard.lessons,
-      now
-    ),
-
-    licences: calculateLicences(
-      dashboard.licences
-    ),
-  };
+  return Number(
+    (
+      lessons.completed /
+      lessons.total *
+      100
+    ).toFixed(1)
+  );
 }

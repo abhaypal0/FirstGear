@@ -13,6 +13,7 @@ import {
   Bell,
   ClipboardCheck,
   CalendarClock,
+  Wallet,
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
@@ -41,7 +42,7 @@ import {
 } from "../services/operationsApi.js";
 
 // ========================================
-// NAVIGATION
+// OPERATIONS NAVIGATION
 // ========================================
 
 const navigation = [
@@ -76,38 +77,68 @@ const navigation = [
       "learner",
     ],
   },
+  {
+    id: "/payroll",
+    label: "Instructor Payroll",
+    icon: Wallet,
+    roles: [
+      "owner",
+      "admin",
+      "instructor",
+    ],
+  },
 ];
 
 function getNavigation(role) {
-  return navigation.filter(
-    (item) => item.roles.includes(role)
-  );
+  return navigation
+    .filter(
+      (item) =>
+        item.roles.includes(role)
+    )
+    .map((item) => ({
+      ...item,
+
+      label:
+        item.id === "/payroll" &&
+        role === "instructor"
+          ? "My Salary"
+          : item.label,
+    }));
 }
 
 // ========================================
-// API RESOURCE HOOK
+// RESOURCE HOOK
 // ========================================
 
 export function useOperationsResource(loader) {
-  const [version, setVersion] = useState(0);
+  const [version, setVersion] =
+    useState(0);
 
-  const [state, setState] = useState({
-    loader: null,
-    version: -1,
-    data: null,
-    error: "",
-    loading: true,
-  });
+  const [state, setState] =
+    useState({
+      loader: null,
+      version: -1,
+      data: null,
+      error: "",
+      loading: true,
+    });
 
   useEffect(() => {
     if (!loader) return;
 
-    const controller = new AbortController();
+    const controller =
+      new AbortController();
 
     Promise.resolve()
-      .then(() => loader(controller.signal))
+      .then(() =>
+        loader(controller.signal)
+      )
       .then((data) => {
-        if (controller.signal.aborted) return;
+        if (
+          controller.signal.aborted
+        ) {
+          return;
+        }
 
         setState({
           loader,
@@ -118,7 +149,11 @@ export function useOperationsResource(loader) {
         });
       })
       .catch((error) => {
-        if (controller.signal.aborted) return;
+        if (
+          controller.signal.aborted
+        ) {
+          return;
+        }
 
         setState({
           loader,
@@ -131,7 +166,8 @@ export function useOperationsResource(loader) {
         });
       });
 
-    return () => controller.abort();
+    return () =>
+      controller.abort();
   }, [loader, version]);
 
   const current =
@@ -139,21 +175,33 @@ export function useOperationsResource(loader) {
     state.version === version;
 
   return {
-    data: current ? state.data : null,
+    data:
+      current
+        ? state.data
+        : null,
 
-    error: current ? state.error : "",
+    error:
+      current
+        ? state.error
+        : "",
 
     loading:
       Boolean(loader) &&
-      (!current || state.loading),
+      (
+        !current ||
+        state.loading
+      ),
 
     refresh: () =>
-      setVersion((previous) => previous + 1),
+      setVersion(
+        (previous) =>
+          previous + 1
+      ),
   };
 }
 
 // ========================================
-// SHARED PAGE LAYOUT
+// SHARED OPERATIONS PAGE
 // ========================================
 
 export function OperationsPage({
@@ -163,17 +211,25 @@ export function OperationsPage({
   onRefresh,
   children,
 }) {
-  const navigate = useNavigate();
-  const location = useLocation();
+  const navigate =
+    useNavigate();
 
-  const user = getAuthSession();
+  const location =
+    useLocation();
+
+  const user =
+    getAuthSession();
 
   return (
     <PortalShell
       title={title}
       description={description}
-      roleLabel={displayLabel(user?.role)}
-      tabs={getNavigation(user?.role)}
+      roleLabel={
+        displayLabel(user?.role)
+      }
+      tabs={
+        getNavigation(user?.role)
+      }
       activeTab={location.pathname}
       onTabChange={navigate}
       loading={loading}
@@ -194,21 +250,25 @@ export function OperationsPage({
 }
 
 // ========================================
-// ANIMATED ENTRY
+// ANIMATED RECORD
 // ========================================
 
 export function AnimatedRecord({
   children,
   className = "",
 }) {
-  const reducedMotion = useReducedMotion();
+  const reducedMotion =
+    useReducedMotion();
 
   return (
     <motion.div
       initial={
         reducedMotion
           ? false
-          : { opacity: 0, y: 7 }
+          : {
+              opacity: 0,
+              y: 7,
+            }
       }
       animate={{
         opacity: 1,
@@ -217,10 +277,13 @@ export function AnimatedRecord({
       whileHover={
         reducedMotion
           ? undefined
-          : { y: -2 }
+          : {
+              y: -2,
+            }
       }
       transition={{
-        duration: reducedMotion ? 0 : 0.18,
+        duration:
+          reducedMotion ? 0 : 0.18,
       }}
       className={className}
     >
@@ -240,22 +303,31 @@ export function OperationsPagination({
   disabled = false,
 }) {
   const totalPages =
-    Number(pagination?.totalPages) || 0;
+    Number(
+      pagination?.totalPages
+    ) || 0;
 
   return (
     <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
       <p className="text-xs text-[#6B7280]">
-        {pagination?.total ?? 0} records
-        {" · "}
-        Page {page} of {Math.max(1, totalPages)}
+        {pagination?.total ?? 0}
+        {" records · Page "}
+        {page}
+        {" of "}
+        {Math.max(1, totalPages)}
       </p>
 
       <div className="flex gap-2">
         <button
           type="button"
           className={secondaryButton}
-          disabled={disabled || page <= 1}
-          onClick={() => onChange(page - 1)}
+          disabled={
+            disabled ||
+            page <= 1
+          }
+          onClick={() =>
+            onChange(page - 1)
+          }
         >
           <ChevronLeft size={16} />
 
@@ -269,7 +341,9 @@ export function OperationsPagination({
             disabled ||
             page >= totalPages
           }
-          onClick={() => onChange(page + 1)}
+          onClick={() =>
+            onChange(page + 1)
+          }
         >
           Next
 
@@ -281,30 +355,45 @@ export function OperationsPagination({
 }
 
 // ========================================
-// NOTIFICATION LAUNCHER
+// OPERATIONS LAUNCHER
 // ========================================
 
 export default function OperationsLauncher() {
-  const location = useLocation();
-  const reducedMotion = useReducedMotion();
+  const location =
+    useLocation();
 
-  const role = getAuthSession()?.role;
+  const reducedMotion =
+    useReducedMotion();
 
-  const [open, setOpen] = useState(false);
-  const [unread, setUnread] = useState(null);
+  const role =
+    getAuthSession()?.role;
 
-  const isOperationsPage = navigation.some(
-    (item) => item.id === location.pathname
-  );
+  const [open, setOpen] =
+    useState(false);
+
+  const [unread, setUnread] =
+    useState(null);
+
+  const isOperationsPage =
+    navigation.some(
+      (item) =>
+        item.id === location.pathname
+    );
 
   useEffect(() => {
     setOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
-    if (isOperationsPage || !role) return;
+    if (
+      isOperationsPage ||
+      !role
+    ) {
+      return;
+    }
 
-    const controller = new AbortController();
+    const controller =
+      new AbortController();
 
     let running = false;
 
@@ -324,14 +413,15 @@ export default function OperationsLauncher() {
             controller.signal
           );
 
-        if (!controller.signal.aborted) {
+        if (
+          !controller.signal.aborted
+        ) {
           setUnread(count);
         }
       } catch {
-        // Do not display an incorrect zero count
-        // if the backend is unreachable.
-
-        if (!controller.signal.aborted) {
+        if (
+          !controller.signal.aborted
+        ) {
           setUnread(null);
         }
       } finally {
@@ -341,10 +431,11 @@ export default function OperationsLauncher() {
 
     refreshCount();
 
-    const interval = window.setInterval(
-      refreshCount,
-      30000
-    );
+    const interval =
+      window.setInterval(
+        refreshCount,
+        30000
+      );
 
     window.addEventListener(
       "focus",
@@ -359,7 +450,9 @@ export default function OperationsLauncher() {
     return () => {
       controller.abort();
 
-      window.clearInterval(interval);
+      window.clearInterval(
+        interval
+      );
 
       window.removeEventListener(
         "focus",
@@ -425,9 +518,10 @@ export default function OperationsLauncher() {
               opacity: 0,
             }}
             transition={{
-              duration: reducedMotion ? 0 : 0.2,
+              duration:
+                reducedMotion ? 0 : 0.2,
             }}
-            className="absolute bottom-16 right-0 w-[min(320px,calc(100vw-40px))] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-xl"
+            className="absolute bottom-16 right-0 max-h-[calc(100dvh-140px)] w-[min(320px,calc(100vw-40px))] overflow-y-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-xl"
           >
             <div className="border-b border-[#E5E7EB] px-5 py-4">
               <h2 className="font-heading font-bold text-[#16181D]">
@@ -452,7 +546,9 @@ export default function OperationsLauncher() {
                   <Link
                     key={id}
                     to={id}
-                    onClick={() => setOpen(false)}
+                    onClick={() =>
+                      setOpen(false)
+                    }
                     className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-[#16181D] transition hover:bg-[#F6F7F9]"
                   >
                     <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F3F4F6]">
@@ -489,14 +585,20 @@ export default function OperationsLauncher() {
         whileHover={
           reducedMotion
             ? undefined
-            : { scale: 1.06 }
+            : {
+                scale: 1.06,
+              }
         }
         whileTap={
           reducedMotion
             ? undefined
-            : { scale: 0.94 }
+            : {
+                scale: 0.94,
+              }
         }
-        transition={{ duration: 0.16 }}
+        transition={{
+          duration: 0.16,
+        }}
         aria-label={
           unread === null
             ? "Open operations menu"
@@ -504,10 +606,14 @@ export default function OperationsLauncher() {
         }
         aria-expanded={open}
         aria-controls={
-          open ? "operations-menu" : undefined
+          open
+            ? "operations-menu"
+            : undefined
         }
         onClick={() =>
-          setOpen((previous) => !previous)
+          setOpen(
+            (previous) => !previous
+          )
         }
         className="relative grid h-14 w-14 place-items-center rounded-2xl bg-[#16181D] text-white shadow-lg ring-4 ring-white/80"
       >
@@ -523,13 +629,21 @@ export default function OperationsLauncher() {
             initial={
               reducedMotion
                 ? false
-                : { scale: 0.7 }
+                : {
+                    scale: 0.7,
+                  }
             }
-            animate={{ scale: 1 }}
-            transition={{ duration: 0.18 }}
+            animate={{
+              scale: 1,
+            }}
+            transition={{
+              duration: 0.18,
+            }}
             className="absolute -right-2 -top-2 grid min-h-6 min-w-6 place-items-center rounded-full border-2 border-white bg-[#FFB800] px-1 text-[10px] font-bold text-[#16181D]"
           >
-            {unread > 99 ? "99+" : unread}
+            {unread > 99
+              ? "99+"
+              : unread}
           </motion.span>
         )}
       </motion.button>

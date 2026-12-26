@@ -1,10 +1,13 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
 } from "react";
 
-import { Link } from "react-router-dom";
+import {
+  Link,
+} from "react-router-dom";
 
 import {
   motion,
@@ -16,7 +19,6 @@ import {
 
 import {
   AlertTriangle,
-  ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
@@ -25,9 +27,15 @@ import {
   ChevronRight,
   Clock3,
   ContactRound,
+  CreditCard,
+  GraduationCap,
+  IndianRupee,
+  LayoutDashboard,
   LoaderCircle,
+  Monitor,
   RefreshCw,
-  UserRound,
+  ShieldCheck,
+  TrendingUp,
   UsersRound,
   Wallet,
   Wrench,
@@ -40,13 +48,22 @@ import {
 } from "../../auth/services/api.js";
 
 import {
+  DASHBOARD_PERIODS,
   getOwnerDashboard,
-  calculateDashboardMetrics,
+  getOwnerDashboardDetails,
   formatDashboardMoney,
   formatDashboardNumber,
+  formatDashboardPercentage,
+  formatDashboardStatus,
   formatDashboardDate,
   formatDashboardTime,
-  formatDashboardStatus,
+  formatDashboardRange,
+  formatChartDate,
+  getUpcomingLessons,
+  calculateAvailableCars,
+  getExpiryDays,
+  getUrgentLicenceCount,
+  calculateCompletionRate,
 } from "../services/ownerDashboardApi.js";
 
 // ========================================
@@ -62,47 +79,87 @@ function getGreeting() {
     }).format(new Date())
   );
 
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
+  if (hour < 12) {
+    return "Good morning";
+  }
+
+  if (hour < 17) {
+    return "Good afternoon";
+  }
 
   return "Good evening";
 }
 
 function getInitials(name = "Learner") {
-  return name
+  return String(name || "Learner")
     .trim()
     .split(/\s+/)
     .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
+    .map(
+      (word) =>
+        word.charAt(0).toUpperCase()
+    )
     .join("");
 }
 
+function validNumber(value) {
+  return (
+    value !== null &&
+    value !== undefined &&
+    Number.isFinite(Number(value))
+  );
+}
+
+function statusCount(group, status) {
+  if (
+    !group ||
+    typeof group !== "object"
+  ) {
+    return null;
+  }
+
+  return group[status] ?? 0;
+}
+
+const buttonClass =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-sm font-semibold text-[#16181D] transition hover:border-[#FFB800] disabled:cursor-not-allowed disabled:opacity-50";
+
 // ========================================
-// ANIMATED NUMBER
+// ANIMATED COUNTERS
 // ========================================
 
 function AnimatedNumber({
   value,
   currency = false,
 }) {
-  const reducedMotion = useReducedMotion();
+  const reducedMotion =
+    useReducedMotion();
 
-  const validValue =
-    value !== null &&
-    value !== undefined &&
-    Number.isFinite(Number(value));
+  const valid =
+    validNumber(value);
 
-  const target = validValue ? Number(value) : 0;
+  const target =
+    valid
+      ? Number(value)
+      : 0;
 
-  const count = useMotionValue(
-    reducedMotion ? target : 0
-  );
+  const count =
+    useMotionValue(
+      reducedMotion ? target : 0
+    );
 
-  const display = useTransform(count, (latest) =>
-    currency
-      ? formatDashboardMoney(Math.round(latest))
-      : formatDashboardNumber(Math.round(latest))
-  );
+  const display =
+    useTransform(
+      count,
+      (latest) =>
+        currency
+          ? formatDashboardMoney(
+              Math.round(latest)
+            )
+          : formatDashboardNumber(
+              Math.round(latest)
+            )
+    );
 
   useEffect(() => {
     if (reducedMotion) {
@@ -110,15 +167,21 @@ function AnimatedNumber({
       return;
     }
 
-    const animation = animate(count, target, {
-      duration: 0.25,
-      ease: "easeOut",
-    });
+    const animation =
+      animate(
+        count,
+        target,
+        {
+          duration: 0.24,
+          ease: "easeOut",
+        }
+      );
 
-    return () => animation.stop();
+    return () =>
+      animation.stop();
   }, [count, target, reducedMotion]);
 
-  if (!validValue) {
+  if (!valid) {
     return <span>—</span>;
   }
 
@@ -130,7 +193,10 @@ function AnimatedNumber({
           : formatDashboardNumber(target)}
       </span>
 
-      <motion.span aria-hidden="true">
+      <motion.span
+        aria-hidden="true"
+        className="tabular-nums"
+      >
         {display}
       </motion.span>
     </>
@@ -138,86 +204,7 @@ function AnimatedNumber({
 }
 
 // ========================================
-// DASHBOARD CARD
-// ========================================
-
-function StatCard({
-  title,
-  value,
-  description,
-  icon: Icon,
-  tone = "neutral",
-  currency = false,
-  index = 0,
-  to,
-  displayOverride,
-}) {
-  const reducedMotion = useReducedMotion();
-
-  const colors = {
-    neutral: "bg-[#F3F4F6] text-[#16181D]",
-    amber: "bg-[#FFB800]/12 text-[#946800]",
-    warning: "bg-[#E5484D]/10 text-[#E5484D]",
-    success: "bg-[#1FA971]/10 text-[#1FA971]",
-  };
-
-  return (
-    <motion.div
-      initial={
-        reducedMotion
-          ? false
-          : { opacity: 0, y: 10 }
-      }
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        duration: 0.2,
-        delay: reducedMotion ? 0 : index * 0.02,
-      }}
-      whileHover={
-        reducedMotion ? undefined : { y: -3 }
-      }
-      className="group min-w-0 rounded-2xl border border-[#E5E7EB] bg-white shadow-sm transition-shadow hover:shadow-md"
-    >
-      <Link
-        to={to}
-        className="block h-full rounded-2xl p-5 focus-visible:outline-2 focus-visible:outline-[#FFB800]"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${colors[tone]}`}
-          >
-            <Icon size={22} />
-          </div>
-
-          <ArrowUpRight
-            size={18}
-            className="text-[#9CA3AF] transition-colors group-hover:text-[#16181D]"
-          />
-        </div>
-
-        <p className="mt-5 text-sm font-medium text-[#6B7280]">
-          {title}
-        </p>
-
-        <p className="mt-2 break-words font-heading text-2xl font-bold tracking-tight text-[#16181D] sm:text-3xl">
-          {displayOverride ?? (
-            <AnimatedNumber
-              value={value}
-              currency={currency}
-            />
-          )}
-        </p>
-
-        <p className="mt-3 text-xs leading-relaxed text-[#6B7280]">
-          {description}
-        </p>
-      </Link>
-    </motion.div>
-  );
-}
-
-// ========================================
-// PANEL
+// SHARED PANEL
 // ========================================
 
 function Panel({
@@ -225,28 +212,38 @@ function Panel({
   description,
   to,
   children,
+  className = "",
 }) {
-  const reducedMotion = useReducedMotion();
+  const reducedMotion =
+    useReducedMotion();
 
   return (
     <motion.section
       initial={
         reducedMotion
           ? false
-          : { opacity: 0, y: 8 }
+          : {
+              opacity: 0,
+              y: 7,
+            }
       }
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22 }}
-      className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm sm:p-6"
+      animate={{
+        opacity: 1,
+        y: 0,
+      }}
+      transition={{
+        duration: 0.22,
+      }}
+      className={`min-w-0 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm sm:p-6 ${className}`}
     >
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-6 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-heading text-lg font-bold tracking-tight text-[#16181D]">
+          <h2 className="font-heading text-lg font-bold tracking-tight">
             {title}
           </h2>
 
           {description && (
-            <p className="mt-1 text-sm text-[#6B7280]">
+            <p className="mt-1 text-xs leading-5 text-[#6B7280]">
               {description}
             </p>
           )}
@@ -255,10 +252,10 @@ function Panel({
         {to && (
           <Link
             to={to}
-            className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#16181D] transition-colors hover:text-[#946800]"
+            aria-label={`View ${title}`}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#E5E7EB] transition hover:border-[#FFB800] hover:bg-[#FFB800]/5"
           >
-            View all
-            <ArrowRight size={14} />
+            <ArrowUpRight size={17} />
           </Link>
         )}
       </div>
@@ -269,325 +266,149 @@ function Panel({
 }
 
 // ========================================
-// EMPTY / UNAVAILABLE
+// EMPTY STATE
 // ========================================
 
 function EmptyState({
-  title,
-  description,
-  icon: Icon = CalendarDays,
+  message,
+  icon: Icon = LayoutDashboard,
 }) {
   return (
-    <div className="grid min-h-40 place-items-center rounded-xl border border-dashed border-[#E5E7EB] p-5 text-center">
+    <div className="grid min-h-32 place-items-center rounded-xl border border-dashed border-[#E5E7EB] p-5 text-center">
       <div>
-        <div className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-[#F3F4F6] text-[#6B7280]">
-          <Icon size={21} />
-        </div>
+        <Icon
+          size={24}
+          className="mx-auto text-[#9CA3AF]"
+        />
 
-        <p className="mt-3 text-sm font-semibold text-[#16181D]">
-          {title}
+        <p className="mt-3 text-sm text-[#6B7280]">
+          {message}
         </p>
-
-        {description && (
-          <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
-            {description}
-          </p>
-        )}
       </div>
     </div>
   );
 }
 
 // ========================================
-// COLLECTIONS CHART
+// STAT CARD
 // ========================================
 
-function RevenueChart({ courses, finance }) {
-  const reducedMotion = useReducedMotion();
-
-  const [mode, setMode] = useState("collectedPaise");
-
-  const isCollected = mode === "collectedPaise";
-
-  const rows = [...(courses || [])].sort(
-    (a, b) => b[mode] - a[mode]
-  );
-
-  const maximum = Math.max(
-    1,
-    ...rows.map((course) => course[mode])
-  );
-
-  const total = isCollected
-    ? finance?.collectedPaise
-    : finance?.outstandingPaise;
+function StatCard({
+  title,
+  value,
+  icon: Icon,
+  description,
+  currency = false,
+  warning = false,
+  to,
+}) {
+  const reducedMotion =
+    useReducedMotion();
 
   return (
-    <Panel
-      title="Course collections"
-      description="All-time enrollment payment records"
-      to="/payments"
+    <motion.div
+      initial={
+        reducedMotion
+          ? false
+          : {
+              opacity: 0,
+              y: 7,
+            }
+      }
+      animate={{
+        opacity: 1,
+        y: 0,
+      }}
+      whileHover={
+        reducedMotion
+          ? undefined
+          : { y: -3 }
+      }
+      transition={{
+        duration: 0.2,
+      }}
+      className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5"
     >
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-[#6B7280]">
-            {isCollected
-              ? "Amount collected"
-              : "Outstanding balance"}
-          </p>
-
-          <p className="mt-2 break-words font-heading text-3xl font-bold text-[#16181D]">
-            <AnimatedNumber
-              value={total}
-              currency
-            />
-          </p>
-        </div>
-
-        <div className="flex gap-1 rounded-xl bg-[#F3F4F6] p-1">
-          {[
-            {
-              id: "collectedPaise",
-              label: "Collected",
-            },
-            {
-              id: "outstandingPaise",
-              label: "Outstanding",
-            },
-          ].map((option) => (
-            <button
-              type="button"
-              key={option.id}
-              aria-pressed={mode === option.id}
-              onClick={() => setMode(option.id)}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                mode === option.id
-                  ? "bg-white text-[#16181D] shadow-sm"
-                  : "text-[#6B7280]"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {courses === null ? (
-        <EmptyState
-          title="Payment data unavailable"
-          description="Refresh to try loading payment records again."
-          icon={Wallet}
-        />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title="No course collections yet"
-          description="Collections will appear after enrollments are created."
-          icon={Wallet}
-        />
-      ) : (
-        <div className="space-y-6">
-          {rows.map((course) => (
-            <div key={course.id}>
-              <div className="mb-2 flex items-start justify-between gap-3 text-sm">
-                <span className="font-semibold text-[#16181D]">
-                  {course.name}
-                </span>
-
-                <span className="shrink-0 font-semibold tabular-nums text-[#16181D]">
-                  {formatDashboardMoney(course[mode])}
-                </span>
-              </div>
-
-              <div className="h-5 overflow-hidden rounded-lg bg-[#F3F4F6]">
-                <motion.div
-                  initial={
-                    reducedMotion
-                      ? false
-                      : { width: 0 }
-                  }
-                  animate={{
-                    width: `${Math.max(
-                      0,
-                      (course[mode] / maximum) * 100
-                    )}%`,
-                  }}
-                  transition={{ duration: 0.25 }}
-                  className={`h-full rounded-lg ${
-                    isCollected
-                      ? "bg-[#16181D]"
-                      : "bg-[#E5484D]/80"
-                  }`}
-                />
-              </div>
-
-              <p className="mt-2 text-xs text-[#6B7280]">
-                {course.enrollments} enrollment
-                {course.enrollments === 1 ? "" : "s"}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-6 flex items-center gap-2 border-t border-[#E5E7EB] pt-4 text-xs text-[#6B7280]">
-        <span
-          className={`h-2.5 w-2.5 rounded-full ${
-            isCollected
-              ? "bg-[#16181D]"
-              : "bg-[#E5484D]"
+      <div className="flex items-center justify-between gap-2">
+        <div
+          className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${
+            warning
+              ? "bg-[#E5484D]/10 text-[#E5484D]"
+              : "bg-[#F3F4F6] text-[#16181D]"
           }`}
-        />
+        >
+          <Icon size={21} />
+        </div>
 
-        {isCollected
-          ? "Recorded collections by course"
-          : "Unpaid balance excluding cancelled enrollments"}
+        {to && (
+          <Link
+            to={to}
+            aria-label={`View ${title}`}
+            className="rounded-lg p-2 text-[#9CA3AF] transition hover:bg-[#F6F7F9] hover:text-[#16181D]"
+          >
+            <ArrowUpRight size={17} />
+          </Link>
+        )}
       </div>
-    </Panel>
+
+      <p className="mt-4 text-xs font-medium text-[#6B7280] sm:text-sm">
+        {title}
+      </p>
+
+      <p
+        className={`mt-2 break-words font-heading text-2xl font-bold tracking-tight lg:text-3xl ${
+          warning
+            ? "text-[#E5484D]"
+            : "text-[#16181D]"
+        }`}
+      >
+        <AnimatedNumber
+          value={value}
+          currency={currency}
+        />
+      </p>
+
+      <p className="mt-2 min-h-8 text-xs leading-5 text-[#6B7280]">
+        {description}
+      </p>
+    </motion.div>
   );
 }
 
 // ========================================
-// TODAY'S LESSON PROGRESS
+// SMALL METRIC
 // ========================================
 
-function LessonOverview({ lessons }) {
-  const reducedMotion = useReducedMotion();
-
-  if (!lessons) {
-    return (
-      <Panel
-        title="Today's lessons"
-        to="/timetable"
-      >
-        <EmptyState
-          title="Lesson data unavailable"
-          description="Unable to load the current timetable."
-        />
-      </Panel>
-    );
-  }
-
-  const completionRate = lessons.total
-    ? Math.round(
-        (lessons.completed / lessons.total) * 100
-      )
-    : 0;
-
-  const circumference = 2 * Math.PI * 48;
-
-  const items = [
-    {
-      label: "Scheduled",
-      value: lessons.scheduled,
-      color: "#FFB800",
-    },
-    {
-      label: "In progress",
-      value: lessons.inProgress,
-      color: "#16181D",
-    },
-    {
-      label: "Completed",
-      value: lessons.completed,
-      color: "#1FA971",
-    },
-    {
-      label: "Absent",
-      value: lessons.noShow,
-      color: "#E5484D",
-    },
-  ];
-
+function SmallMetric({
+  label,
+  value,
+  currency = false,
+  percentage = false,
+  warning = false,
+}) {
   return (
-    <Panel
-      title="Today's lesson progress"
-      description="Practical lesson delivery"
-      to="/timetable"
-    >
-      <div className="relative mx-auto h-40 w-40">
-        <svg
-          viewBox="0 0 120 120"
-          className="h-full w-full -rotate-90"
-          aria-hidden="true"
-        >
-          <circle
-            cx="60"
-            cy="60"
-            r="48"
-            fill="none"
-            stroke="#F0F1F3"
-            strokeWidth="10"
-          />
-
-          <motion.circle
-            cx="60"
-            cy="60"
-            r="48"
-            fill="none"
-            stroke="#1FA971"
-            strokeWidth="10"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            initial={
-              reducedMotion
-                ? false
-                : {
-                    strokeDashoffset: circumference,
-                  }
-            }
-            animate={{
-              strokeDashoffset:
-                circumference *
-                (1 - completionRate / 100),
-            }}
-            transition={{
-              duration: 0.26,
-              ease: "easeOut",
-            }}
-          />
-        </svg>
-
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <p className="font-heading text-3xl font-bold text-[#16181D]">
-            <AnimatedNumber value={completionRate} />%
-          </p>
-
-          <p className="mt-1 text-xs text-[#6B7280]">
-            Completed
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-6 space-y-4">
-        {items.map((item) => (
-          <div
-            key={item.label}
-            className="flex items-center justify-between text-sm"
-          >
-            <div className="flex items-center gap-2.5 text-[#6B7280]">
-              <span
-                className="h-2.5 w-2.5 rounded-full"
-                style={{
-                  backgroundColor: item.color,
-                }}
-              />
-
-              {item.label}
-            </div>
-
-            <span className="font-semibold text-[#16181D]">
-              {item.value}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      <p className="mt-5 border-t border-[#E5E7EB] pt-4 text-xs text-[#6B7280]">
-        {lessons.cancelled} cancelled lesson
-        {lessons.cancelled === 1 ? "" : "s"} excluded
-        from completion rate.
+    <div className="min-w-0 rounded-xl bg-[#F6F7F9] p-4">
+      <p className="text-xs leading-5 text-[#6B7280]">
+        {label}
       </p>
-    </Panel>
+
+      <p
+        className={`mt-2 break-words font-heading text-xl font-semibold tabular-nums ${
+          warning
+            ? "text-[#E5484D]"
+            : "text-[#16181D]"
+        }`}
+      >
+        {percentage
+          ? formatDashboardPercentage(value)
+          : (
+              <AnimatedNumber
+                value={value}
+                currency={currency}
+              />
+            )}
+      </p>
+    </div>
   );
 }
 
@@ -595,31 +416,34 @@ function LessonOverview({ lessons }) {
 // STATUS BADGE
 // ========================================
 
-function StatusBadge({ status }) {
+function StatusBadge({
+  status,
+}) {
   const success = [
-    "converted",
     "completed",
+    "converted",
     "paid",
+    "resolved",
+    "active",
   ].includes(status);
 
   const warning = [
-    "lost",
     "cancelled",
-    "no_show",
-    "failed",
     "expired",
+    "failed",
+    "rejected",
+    "no_show",
+    "breakdown",
   ].includes(status);
 
   return (
     <span
-      className={`inline-flex rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${
+      className={`inline-flex rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
         success
           ? "bg-[#1FA971]/10 text-[#146C48]"
           : warning
             ? "bg-[#E5484D]/10 text-[#E5484D]"
-            : status === "new"
-              ? "bg-[#FFB800]/12 text-[#946800]"
-              : "bg-[#F3F4F6] text-[#6B7280]"
+            : "bg-[#F3F4F6] text-[#525866]"
       }`}
     >
       {formatDashboardStatus(status)}
@@ -628,84 +452,568 @@ function StatusBadge({ status }) {
 }
 
 // ========================================
+// DAILY REVENUE CHART
+// ========================================
+
+function DailyRevenueChart({
+  finance,
+  period,
+}) {
+  const reducedMotion =
+    useReducedMotion();
+
+  const [selectedDate, setSelectedDate] =
+    useState("");
+
+  const records =
+    Array.isArray(finance?.dailyIncome)
+      ? finance.dailyIncome
+      : null;
+
+  const income = useMemo(
+    () =>
+      records
+        ? [...records].sort(
+            (first, second) =>
+              first.date.localeCompare(second.date)
+          )
+        : [],
+    [records]
+  );
+
+  const maximum = Math.max(
+    1,
+    ...income.map(
+      (item) =>
+        Number(item.amountPaise) || 0
+    )
+  );
+
+  const selected =
+    income.find(
+      (item) =>
+        item.date === selectedDate
+    ) ||
+    [...income]
+      .reverse()
+      .find(
+        (item) =>
+          item.amountPaise > 0
+      ) ||
+    income[0];
+
+  const allZero =
+    income.length > 0 &&
+    income.every(
+      (item) =>
+        Number(item.amountPaise) === 0
+    );
+
+  return (
+    <Panel
+      title="Revenue overview"
+      description="Successful school-fee payments during the selected period"
+      to="/payments"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs text-[#6B7280]">
+            Collected revenue
+          </p>
+
+          <p className="mt-2 font-heading text-3xl font-bold tracking-tight sm:text-4xl">
+            <AnimatedNumber
+              value={
+                finance?.collectedSchoolFeesPaise
+              }
+              currency
+            />
+          </p>
+        </div>
+
+        <div className="rounded-xl bg-[#F6F7F9] px-3 py-2 text-xs font-medium">
+          {formatDashboardNumber(
+            finance?.totalTransactions
+          )}
+          {" "}
+          transactions
+        </div>
+      </div>
+
+      {!records ? (
+        <div className="mt-6">
+          <EmptyState
+            message="Revenue chart is unavailable."
+            icon={TrendingUp}
+          />
+        </div>
+      ) : !income.length || allZero ? (
+        <div className="mt-6">
+          <EmptyState
+            message="No successful school-fee payments in this period."
+            icon={IndianRupee}
+          />
+        </div>
+      ) : (
+        <>
+          {/* Selected day */}
+
+          {selected && (
+            <div className="mt-6 flex items-center justify-between gap-3 rounded-xl bg-[#F6F7F9] p-4">
+              <div>
+                <p className="text-xs text-[#6B7280]">
+                  {formatChartDate(selected.date)}
+                </p>
+
+                <p className="mt-1 font-heading text-lg font-bold">
+                  {formatDashboardMoney(
+                    selected.amountPaise
+                  )}
+                </p>
+              </div>
+
+              <TrendingUp
+                size={22}
+                className="text-[#6B7280]"
+              />
+            </div>
+          )}
+
+          {/* Animated daily bars */}
+
+          <div className="mt-6 overflow-x-auto">
+            <div
+              className="flex h-56 items-end gap-3 border-b border-[#E5E7EB] px-1"
+              style={{
+                minWidth: `${
+                  Math.max(
+                    240,
+                    income.length * 44
+                  )
+                }px`,
+              }}
+            >
+              {income.map((item) => {
+                const amount =
+                  Math.max(
+                    0,
+                    Number(item.amountPaise) || 0
+                  );
+
+                const height =
+                  (
+                    amount /
+                    maximum
+                  ) * 100;
+
+                const isSelected =
+                  selected?.date === item.date;
+
+                return (
+                  <button
+                    key={item.date}
+                    type="button"
+                    aria-pressed={isSelected}
+                    aria-label={`${formatChartDate(item.date)}: ${formatDashboardMoney(amount)}`}
+                    title={`${formatChartDate(item.date)}: ${formatDashboardMoney(amount)}`}
+                    onClick={() =>
+                      setSelectedDate(item.date)
+                    }
+                    className="group flex h-full min-w-0 flex-1 flex-col justify-end gap-2 rounded-t-lg outline-none focus-visible:ring-2 focus-visible:ring-[#FFB800]"
+                  >
+                    <div className="flex h-[calc(100%-28px)] items-end">
+                      <motion.div
+                        initial={
+                          reducedMotion
+                            ? false
+                            : { height: 0 }
+                        }
+                        animate={{
+                          height:
+                            amount === 0
+                              ? "3px"
+                              : `${height}%`,
+                        }}
+                        transition={{
+                          duration:
+                            reducedMotion ? 0 : 0.24,
+
+                          ease: "easeOut",
+                        }}
+                        className={`mx-auto w-full max-w-14 rounded-t-md transition-colors ${
+                          isSelected
+                            ? "bg-[#FFB800]"
+                            : "bg-[#16181D]/80 group-hover:bg-[#FFB800]"
+                        }`}
+                      />
+                    </div>
+
+                    <span className="h-5 whitespace-nowrap text-center text-[10px] font-medium text-[#6B7280]">
+                      {formatChartDate(item.date)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <p className="mt-3 text-xs text-[#6B7280]">
+            {period === "today"
+              ? "Daily collection total."
+              : "Select a day to view its exact collection."}
+          </p>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// ========================================
+// REVENUE BY COURSE
+// ========================================
+
+function CourseRevenueChart({
+  finance,
+}) {
+  const reducedMotion =
+    useReducedMotion();
+
+  const records =
+    Array.isArray(finance?.incomeByCourse)
+      ? finance.incomeByCourse
+      : null;
+
+  const courses =
+    records
+      ? [...records].sort(
+          (first, second) =>
+            second.amountPaise -
+            first.amountPaise
+        )
+      : [];
+
+  const maximum = Math.max(
+    1,
+    ...courses.map(
+      (course) =>
+        Number(course.amountPaise) || 0
+    )
+  );
+
+  return (
+    <Panel
+      title="Income by course"
+      description="Revenue contributed by each course"
+      to="/courses"
+    >
+      {!records ? (
+        <EmptyState
+          message="Course revenue is unavailable."
+          icon={GraduationCap}
+        />
+      ) : !courses.length ? (
+        <EmptyState
+          message="No course income recorded for this period."
+          icon={GraduationCap}
+        />
+      ) : (
+        <div className="space-y-6">
+          {courses.map(
+            (course, index) => {
+              const amount =
+                Number(course.amountPaise) || 0;
+
+              return (
+                <div
+                  key={`${course.course}-${index}`}
+                >
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <p className="min-w-0 text-xs font-medium text-[#525866] sm:text-sm">
+                      {course.course ||
+                        "Unknown course"}
+                    </p>
+
+                    <p className="shrink-0 text-sm font-semibold tabular-nums">
+                      {formatDashboardMoney(
+                        amount
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="h-2.5 overflow-hidden rounded-full bg-[#ECEEF1]">
+                    <motion.div
+                      initial={
+                        reducedMotion
+                          ? false
+                          : { width: 0 }
+                      }
+                      animate={{
+                        width: `${
+                          Math.max(
+                            0,
+                            amount / maximum *
+                              100
+                          )
+                        }%`,
+                      }}
+                      transition={{
+                        duration:
+                          reducedMotion ? 0 : 0.24,
+                      }}
+                      className={`h-full rounded-full ${
+                        index === 0
+                          ? "bg-[#FFB800]"
+                          : "bg-[#16181D]"
+                      }`}
+                    />
+                  </div>
+                </div>
+              );
+            }
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+// ========================================
+// LESSON COMPLETION OVERVIEW
+// ========================================
+
+function LessonOverview({
+  lessons,
+}) {
+  const reducedMotion =
+    useReducedMotion();
+
+  const completion =
+    calculateCompletionRate(lessons);
+
+  const completionValue =
+    Math.min(
+      100,
+      Math.max(0, completion || 0)
+    );
+
+  const circumference =
+    2 * Math.PI * 52;
+
+  return (
+    <Panel
+      title="Lesson performance"
+      description="Practical lesson outcomes in this period"
+      to="/timetable"
+    >
+      {!lessons ? (
+        <EmptyState
+          message="Lesson statistics unavailable."
+          icon={CalendarDays}
+        />
+      ) : (
+        <>
+          <div className="relative mx-auto grid h-40 w-40 place-items-center">
+            <svg
+              viewBox="0 0 128 128"
+              className="h-full w-full"
+              aria-hidden="true"
+            >
+              <circle
+                cx="64"
+                cy="64"
+                r="52"
+                fill="none"
+                stroke="#E5E7EB"
+                strokeWidth="10"
+              />
+
+              <motion.circle
+                cx="64"
+                cy="64"
+                r="52"
+                fill="none"
+                stroke="#1FA971"
+                strokeWidth="10"
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                initial={
+                  reducedMotion
+                    ? false
+                    : {
+                        strokeDashoffset:
+                          circumference,
+                      }
+                }
+                animate={{
+                  strokeDashoffset:
+                    circumference *
+                    (
+                      1 -
+                      completionValue / 100
+                    ),
+                }}
+                transition={{
+                  duration:
+                    reducedMotion ? 0 : 0.25,
+                }}
+                transform="rotate(-90 64 64)"
+                style={{
+                  opacity:
+                    completionValue > 0
+                      ? 1
+                      : 0,
+                }}
+              />
+            </svg>
+
+            <div className="absolute text-center">
+              <p className="font-heading text-3xl font-bold">
+                {formatDashboardPercentage(
+                  completion
+                )}
+              </p>
+
+              <p className="mt-1 text-xs text-[#6B7280]">
+                Completed
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <SmallMetric
+              label="Total lessons"
+              value={lessons.total}
+            />
+
+            <SmallMetric
+              label="Completed"
+              value={lessons.completed}
+            />
+
+            <SmallMetric
+              label="Scheduled"
+              value={lessons.scheduled}
+            />
+
+            <SmallMetric
+              label="Cancelled"
+              value={lessons.cancelled}
+              warning={
+                lessons.cancelled > 0
+              }
+            />
+          </div>
+
+          <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#E5E7EB] pt-4">
+            <div className="flex items-center gap-2 text-xs text-[#6B7280]">
+              <Clock3 size={16} />
+
+              Completed training hours
+            </div>
+
+            <p className="font-semibold">
+              {formatDashboardNumber(
+                lessons.completedLessonHours
+              )}
+            </p>
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// ========================================
 // RECENT ENQUIRIES
 // ========================================
 
-function RecentEnquiries({ enquiries }) {
+function RecentEnquiries({
+  enquiries,
+  loading,
+}) {
   return (
     <Panel
       title="Recent enquiries"
-      description="Latest prospective learners"
+      description="Latest enquiries across all dates"
       to="/enquiries"
     >
-      {enquiries === null ? (
+      {loading && !enquiries ? (
+        <LoadingPanel />
+      ) : enquiries === null ? (
         <EmptyState
-          title="Enquiries unavailable"
+          message="Enquiries are unavailable."
           icon={UsersRound}
         />
       ) : !enquiries.length ? (
         <EmptyState
-          title="No enquiries yet"
-          description="New CRM enquiries will appear here."
+          message="No enquiries recorded yet."
           icon={UsersRound}
         />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[440px] text-left">
-            <thead className="border-b border-[#E5E7EB] text-xs text-[#6B7280]">
-              <tr>
-                <th className="pb-3 pr-3 font-medium">
+          <table className="w-full min-w-[420px] text-left">
+            <thead>
+              <tr className="border-b border-[#E5E7EB] text-xs font-medium text-[#6B7280]">
+                <th className="pb-3 pr-3">
                   Learner
                 </th>
 
-                <th className="pb-3 pr-3 font-medium">
+                <th className="pb-3 pr-3">
                   Course
                 </th>
 
-                <th className="pb-3 font-medium">
+                <th className="pb-3">
                   Status
                 </th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-[#F3F4F6]">
-              {enquiries.map((enquiry) => (
-                <tr
-                  key={enquiry._id || enquiry.id}
-                  className="transition-colors hover:bg-[#F8F9FB]"
-                >
-                  <td className="py-4 pr-3">
-                    <div className="flex items-center gap-3">
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#16181D] text-[11px] font-bold text-white">
-                        {getInitials(enquiry.name)}
-                      </div>
-
-                      <div>
-                        <p className="text-sm font-semibold text-[#16181D]">
-                          {enquiry.name}
-                        </p>
-
-                        <p className="mt-1 text-xs text-[#6B7280]">
-                          {formatDashboardDate(
-                            enquiry.createdAt
+              {enquiries.map(
+                (enquiry) => (
+                  <tr
+                    key={
+                      enquiry._id ||
+                      enquiry.id
+                    }
+                    className="transition-colors hover:bg-[#F8F9FB]"
+                  >
+                    <td className="py-4 pr-3">
+                      <div className="flex items-center gap-3">
+                        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#16181D] text-xs font-semibold text-white">
+                          {getInitials(
+                            enquiry.name
                           )}
-                        </p>
+                        </div>
+
+                        <div>
+                          <p className="text-sm font-semibold">
+                            {enquiry.name ||
+                              "Learner"}
+                          </p>
+
+                          <p className="mt-1 text-xs text-[#6B7280]">
+                            {formatDashboardDate(
+                              enquiry.createdAt
+                            )}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  </td>
+                    </td>
 
-                  <td className="py-4 pr-3 text-xs text-[#6B7280]">
-                    {enquiry.interestedCourse?.name ||
-                      "Not selected"}
-                  </td>
+                    <td className="py-4 pr-3 text-xs text-[#6B7280]">
+                      {enquiry.interestedCourse?.name ||
+                        "Not selected"}
+                    </td>
 
-                  <td className="py-4">
-                    <StatusBadge
-                      status={enquiry.status}
-                    />
-                  </td>
-                </tr>
-              ))}
+                    <td className="py-4">
+                      <StatusBadge
+                        status={enquiry.status}
+                      />
+                    </td>
+                  </tr>
+                )
+              )}
             </tbody>
           </table>
         </div>
@@ -718,39 +1026,46 @@ function RecentEnquiries({ enquiries }) {
 // UPCOMING LESSONS
 // ========================================
 
-function UpcomingLessons({ lessons }) {
+function UpcomingLessons({
+  lessons,
+  loading,
+}) {
   return (
     <Panel
       title="Upcoming lessons"
-      description="Remaining sessions today"
+      description="Remaining scheduled sessions today"
       to="/timetable"
     >
-      {!lessons ? (
+      {loading && !lessons ? (
+        <LoadingPanel />
+      ) : lessons === null ? (
         <EmptyState
-          title="Timetable unavailable"
+          message="Lesson schedule unavailable."
+          icon={CalendarDays}
         />
-      ) : lessons.upcoming.length === 0 ? (
+      ) : !lessons.length ? (
         <EmptyState
-          title="No upcoming lessons today"
-          description="New lesson bookings will appear here."
+          message="No upcoming lessons today."
+          icon={CalendarDays}
         />
       ) : (
         <div className="divide-y divide-[#F3F4F6]">
-          {lessons.upcoming.map((lesson) => (
-            <div
-              key={lesson._id || lesson.id}
+          {lessons.map((lesson) => (
+            <motion.div
+              key={
+                lesson._id ||
+                lesson.id
+              }
               className="flex items-center gap-3 py-4 first:pt-0 last:pb-0"
             >
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F3F4F6]">
-                <CarFront
-                  size={19}
-                  className="text-[#16181D]"
-                />
+                <CarFront size={19} />
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[#16181D]">
-                  {lesson.learner?.name || "Learner"}
+                <p className="truncate text-sm font-semibold">
+                  {lesson.learner?.name ||
+                    "Learner"}
                 </p>
 
                 <p className="mt-1 truncate text-xs text-[#6B7280]">
@@ -758,17 +1073,19 @@ function UpcomingLessons({ lessons }) {
                     formatDashboardStatus(
                       lesson.vehicleType
                     )}
+
                   {" · "}
+
                   {lesson.durationMins} min
                 </p>
               </div>
 
-              <span className="shrink-0 text-xs font-semibold text-[#16181D]">
+              <div className="shrink-0 rounded-lg bg-[#F6F7F9] px-2.5 py-2 text-xs font-semibold">
                 {formatDashboardTime(
                   lesson.startTime
                 )}
-              </span>
-            </div>
+              </div>
+            </motion.div>
           ))}
         </div>
       )}
@@ -777,109 +1094,173 @@ function UpcomingLessons({ lessons }) {
 }
 
 // ========================================
-// SMALL METRIC
+// ENQUIRY CONVERSION ANALYTICS
 // ========================================
 
-function SmallMetric({
-  label,
-  value,
-  tone = "neutral",
+function LeadAnalytics({
+  leads,
+  enrollments,
 }) {
-  const colors = {
-    neutral: "text-[#16181D]",
-    success: "text-[#146C48]",
-    warning: "text-[#E5484D]",
-  };
+  const reducedMotion =
+    useReducedMotion();
+
+  const rate =
+    leads?.conversionRate;
+
+  const percentage =
+    Math.min(
+      100,
+      Math.max(0, Number(rate) || 0)
+    );
 
   return (
-    <div className="rounded-xl bg-[#F8F9FB] p-4">
-      <p className="text-xs font-medium text-[#6B7280]">
-        {label}
-      </p>
+    <Panel
+      title="Admissions performance"
+      description="Enquiry and admission activity in this period"
+      to="/enquiries"
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <SmallMetric
+          label="New enquiries"
+          value={leads?.total}
+        />
 
-      <p
-        className={`mt-2 font-heading text-2xl font-bold tabular-nums ${colors[tone]}`}
-      >
-        {formatDashboardNumber(value)}
-      </p>
-    </div>
+        <SmallMetric
+          label="Converted enquiries"
+          value={leads?.converted}
+        />
+
+        <SmallMetric
+          label="New enrollments"
+          value={enrollments?.total}
+        />
+
+        <SmallMetric
+          label="Conversion rate"
+          value={
+            leads?.total > 0
+              ? rate
+              : null
+          }
+          percentage
+        />
+      </div>
+
+      {leads?.total > 0 && (
+        <div className="mt-6">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <span className="text-xs font-medium text-[#6B7280]">
+              Enquiry conversion
+            </span>
+
+            <span className="text-sm font-semibold">
+              {formatDashboardPercentage(rate)}
+            </span>
+          </div>
+
+          <div className="h-2.5 overflow-hidden rounded-full bg-[#E5E7EB]">
+            <motion.div
+              initial={false}
+              animate={{
+                width: `${percentage}%`,
+              }}
+              transition={{
+                duration:
+                  reducedMotion ? 0 : 0.24,
+              }}
+              className="h-full rounded-full bg-[#1FA971]"
+            />
+          </div>
+        </div>
+      )}
+    </Panel>
   );
 }
 
 // ========================================
-// FLEET OVERVIEW
+// CURRENT FLEET STATUS
 // ========================================
 
-function FleetOverview({ fleet }) {
+function FleetOverview({
+  fleet,
+  overview,
+  availability,
+}) {
   return (
     <Panel
       title="Fleet overview"
-      description="Current vehicle status"
+      description="Current vehicle status and document alerts"
       to="/vehicles"
     >
-      {!fleet ? (
-        <EmptyState
-          title="Vehicle data unavailable"
-          icon={CarFront}
+      <div className="grid grid-cols-2 gap-3">
+        <SmallMetric
+          label="Total vehicles"
+          value={fleet?.total}
         />
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <SmallMetric
-              label="Total cars"
-              value={fleet.cars}
-            />
 
-            <SmallMetric
-              label="Scooters"
-              value={fleet.scooters}
-            />
+        <SmallMetric
+          label="Active vehicles"
+          value={overview?.activeVehicles}
+        />
 
-            <SmallMetric
-              label="Active vehicles"
-              value={fleet.active}
-              tone="success"
-            />
+        <SmallMetric
+          label="Cars"
+          value={statusCount(
+            fleet?.byVehicleType,
+            "car"
+          )}
+        />
 
-            <SmallMetric
-              label="Inactive vehicles"
-              value={fleet.inactive}
-            />
-          </div>
+        <SmallMetric
+          label="Scooters"
+          value={statusCount(
+            fleet?.byVehicleType,
+            "scooter"
+          )}
+        />
 
-          <div className="mt-4 flex items-center gap-3 rounded-xl border border-[#E5E7EB] p-3">
-            <Wrench
-              size={20}
-              className="shrink-0 text-[#6B7280]"
-            />
+        <SmallMetric
+          label="Maintenance"
+          value={statusCount(
+            fleet?.byStatus,
+            "maintenance"
+          )}
+        />
 
-            <div className="flex-1">
-              <p className="text-sm font-medium">
-                Under maintenance
-              </p>
+        <SmallMetric
+          label="Breakdown"
+          value={statusCount(
+            fleet?.byStatus,
+            "breakdown"
+          )}
+          warning={
+            fleet?.byStatus?.breakdown > 0
+          }
+        />
+      </div>
 
-              <p className="text-xs text-[#6B7280]">
-                Excluded from lesson booking
-              </p>
-            </div>
+      {availability && (
+        <div className="mt-5 flex items-center gap-3 rounded-xl border border-[#E5E7EB] p-4">
+          <CarFront
+            size={22}
+            className="shrink-0 text-[#6B7280]"
+          />
 
-            <p className="font-semibold">
-              {fleet.maintenance}
+          <div>
+            <p className="text-sm font-semibold">
+              {availability.freeCars}
+              {" of "}
+              {availability.eligibleCars}
+              {" eligible cars unoccupied"}
+            </p>
+
+            <p className="mt-1 text-xs leading-5 text-[#6B7280]">
+              {availability.schoolOpen
+                ? "Estimated from the latest vehicle and lesson records."
+                : "Outside regular training hours."}
             </p>
           </div>
-
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#E5484D]/8 p-3">
-            <span className="flex items-center gap-2 text-xs font-medium text-[#E5484D]">
-              <AlertTriangle size={16} />
-
-              Reported breakdowns
-            </span>
-
-            <span className="font-semibold text-[#E5484D]">
-              {fleet.breakdown}
-            </span>
-          </div>
-        </>
+        </div>
       )}
     </Panel>
   );
@@ -889,498 +1270,1152 @@ function FleetOverview({ fleet }) {
 // INSTRUCTOR OVERVIEW
 // ========================================
 
-function InstructorOverview({ instructors }) {
+function InstructorOverview({
+  instructors,
+  overview,
+  payroll,
+}) {
   return (
     <Panel
       title="Instructor overview"
-      description="School teaching staff"
+      description="Current instructor roster"
       to="/instructors"
     >
-      {!instructors ? (
+      <div className="grid grid-cols-2 gap-3">
+        <SmallMetric
+          label="Total instructors"
+          value={
+            instructors?.total
+          }
+        />
+
+        <SmallMetric
+          label="Active instructors"
+          value={
+            overview?.activeInstructors
+          }
+        />
+
+        <SmallMetric
+          label="Women instructors"
+          value={statusCount(
+            instructors?.byGender,
+            "female"
+          )}
+        />
+
+        <SmallMetric
+          label="Men instructors"
+          value={statusCount(
+            instructors?.byGender,
+            "male"
+          )}
+        />
+      </div>
+
+      <div className="mt-5 space-y-4 border-t border-[#E5E7EB] pt-5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-[#6B7280]">
+            Approved unpaid payroll
+          </p>
+
+          <p className="text-sm font-semibold">
+            {formatDashboardMoney(
+              payroll?.pendingSalaryPaise
+            )}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-[#6B7280]">
+            Salaries paid in period
+          </p>
+
+          <p className="text-sm font-semibold">
+            {formatDashboardMoney(
+              payroll?.paidSalaryPaise
+            )}
+          </p>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+// ========================================
+// FINANCIAL SUMMARY
+// ========================================
+
+function FinanceOverview({
+  finance,
+  fleet,
+  payroll,
+}) {
+  return (
+    <Panel
+      title="Financial summary"
+      description="School collections, recorded costs and current dues"
+      to="/payments"
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <SmallMetric
+          label="School fees collected"
+          value={
+            finance?.collectedSchoolFeesPaise
+          }
+          currency
+        />
+
+        <SmallMetric
+          label="Outstanding fees · Current"
+          value={
+            finance?.pendingDuesPaise
+          }
+          currency
+        />
+
+        <SmallMetric
+          label="Maintenance costs"
+          value={
+            fleet?.maintenanceCostPaise
+          }
+          currency
+        />
+
+        <SmallMetric
+          label="Paid salaries"
+          value={
+            payroll?.paidSalaryPaise
+          }
+          currency
+        />
+
+        <SmallMetric
+          label="Government RTO fees"
+          value={
+            finance?.governmentFeesPaidPaise
+          }
+          currency
+        />
+
+        <SmallMetric
+          label="RTO receipts"
+          value={
+            finance?.recordedRtoReceiptPaise
+          }
+          currency
+        />
+      </div>
+
+      <p className="mt-4 text-xs leading-5 text-[#6B7280]">
+        Costs and fee records are shown separately.
+        This is not a calculated profit statement.
+      </p>
+    </Panel>
+  );
+}
+
+// ========================================
+// PAYMENT METHOD BREAKDOWN
+// ========================================
+
+function PaymentMethods({
+  finance,
+}) {
+  const reducedMotion =
+    useReducedMotion();
+
+  const records =
+    finance?.paymentMethods
+      ? Object.entries(
+          finance.paymentMethods
+        ).sort(
+          (first, second) =>
+            second[1] - first[1]
+        )
+      : null;
+
+  const total =
+    finance?.collectedSchoolFeesPaise;
+
+  return (
+    <Panel
+      title="Payment methods"
+      description="Collected school fees by payment method"
+      to="/payments"
+    >
+      {!records ? (
         <EmptyState
-          title="Instructor statistics unavailable"
-          icon={UsersRound}
+          message="Payment breakdown unavailable."
+          icon={CreditCard}
+        />
+      ) : !records.length ? (
+        <EmptyState
+          message="No successful payments in this period."
+          icon={CreditCard}
         />
       ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <SmallMetric
-              label="Total instructors"
-              value={instructors.total}
-            />
+        <div className="space-y-5">
+          {records.map(
+            ([method, amount]) => {
+              const share =
+                total > 0
+                  ? Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        amount / total *
+                          100
+                      )
+                    )
+                  : 0;
 
-            <SmallMetric
-              label="Active instructors"
-              value={instructors.active}
-              tone="success"
-            />
+              return (
+                <div key={method}>
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <p className="text-sm font-medium">
+                      {formatDashboardStatus(
+                        method
+                      )}
+                    </p>
 
-            <SmallMetric
-              label="Women instructors"
-              value={instructors.female}
-            />
+                    <p className="text-sm font-semibold">
+                      {formatDashboardMoney(
+                        amount
+                      )}
+                    </p>
+                  </div>
 
-            <SmallMetric
-              label="On approved leave"
-              value={instructors.onLeave}
-            />
-          </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-[#ECEEF1]">
+                    <motion.div
+                      initial={false}
+                      animate={{
+                        width: `${share}%`,
+                      }}
+                      transition={{
+                        duration:
+                          reducedMotion ? 0 : 0.23,
+                      }}
+                      className="h-full rounded-full bg-[#16181D]"
+                    />
+                  </div>
 
-          <div className="mt-5 space-y-3">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-[#6B7280]">
-                Car instructors
-              </span>
-
-              <span className="font-semibold">
-                {formatDashboardNumber(
-                  instructors.carInstructors
-                )}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-[#6B7280]">
-                Scooter instructors
-              </span>
-
-              <span className="font-semibold">
-                {formatDashboardNumber(
-                  instructors.scooterInstructors
-                )}
-              </span>
-            </div>
-          </div>
-
-          {instructors.expiredLicences > 0 && (
-            <div className="mt-4 flex items-start gap-2 rounded-xl bg-[#E5484D]/8 p-3 text-xs text-[#E5484D]">
-              <AlertTriangle
-                size={16}
-                className="shrink-0"
-              />
-
-              {instructors.expiredLicences} instructor
-              licence expiry warning
-              {instructors.expiredLicences === 1
-                ? ""
-                : "s"}.
-            </div>
+                  <p className="mt-2 text-right text-xs text-[#6B7280]">
+                    {formatDashboardPercentage(
+                      Number(share.toFixed(1))
+                    )}
+                  </p>
+                </div>
+              );
+            }
           )}
-        </>
+        </div>
       )}
     </Panel>
   );
 }
 
 // ========================================
-// CRM OVERVIEW
+// RTO ANALYTICS
 // ========================================
 
-function CRMOverview({ crm, finance }) {
+function RTOOverview({
+  rto,
+}) {
   return (
     <Panel
-      title="Admissions overview"
-      description="Enquiry and enrollment performance"
-      to="/enquiries"
+      title="Licence performance"
+      description="RTO records and first-attempt DL test outcomes"
+      to="/licence"
     >
       <div className="grid grid-cols-2 gap-3">
         <SmallMetric
-          label="Total enquiries"
-          value={crm?.totalLeads}
+          label="Total RTO records"
+          value={
+            rto?.totalApplications
+          }
         />
 
         <SmallMetric
-          label="Converted enquiries"
-          value={crm?.convertedLeads}
-          tone="success"
+          label="First test attempts"
+          value={
+            rto?.firstAttempts
+          }
         />
 
         <SmallMetric
-          label="Enrolled learners"
-          value={finance?.totalLearners}
+          label="Passed first attempt"
+          value={
+            rto?.firstAttemptPassed
+          }
         />
 
         <SmallMetric
-          label="Active enrollments"
-          value={finance?.activeEnrollments}
-          tone="success"
+          label="First-attempt pass rate"
+          value={
+            rto?.firstAttempts > 0
+              ? rto.firstAttemptPassRate
+              : null
+          }
+          percentage
+        />
+      </div>
+    </Panel>
+  );
+}
+
+// ========================================
+// LICENCE AND DOCUMENT ALERTS
+// ========================================
+
+function AlertsOverview({
+  rto,
+  fleet,
+  alerts,
+  now,
+}) {
+  const licenceAlerts =
+    Array.isArray(rto?.llExpiryAlerts)
+      ? rto.llExpiryAlerts
+      : null;
+
+  const vehicleAlerts =
+    Array.isArray(fleet?.documentAlerts)
+      ? fleet.documentAlerts
+      : null;
+
+  const urgentLicences =
+    licenceAlerts
+      ? [...licenceAlerts]
+          .sort(
+            (first, second) =>
+              new Date(first.expiryDate) -
+              new Date(second.expiryDate)
+          )
+          .slice(0, 5)
+      : [];
+
+  const urgentDocuments =
+    vehicleAlerts
+      ? [...vehicleAlerts]
+          .sort(
+            (first, second) =>
+              new Date(first.expiryDate) -
+              new Date(second.expiryDate)
+          )
+          .slice(0, 5)
+      : [];
+
+  function expiryLabel(alert) {
+    const days =
+      getExpiryDays(
+        alert.expiryDate,
+        now
+      );
+
+    if (days === null) {
+      return "Unknown expiry";
+    }
+
+    if (
+      alert.status === "expired" ||
+      days < 0
+    ) {
+      return "Expired";
+    }
+
+    if (days === 0) {
+      return "Expires today";
+    }
+
+    return `${days} days left`;
+  }
+
+  return (
+    <Panel
+      title="Operational alerts"
+      description="Current issues and upcoming document expirations"
+    >
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SmallMetric
+          label="Open disruptions"
+          value={alerts?.openDisruptions}
+          warning={
+            alerts?.openDisruptions > 0
+          }
+        />
+
+        <SmallMetric
+          label="Open challans"
+          value={alerts?.openChallans}
+          warning={
+            alerts?.openChallans > 0
+          }
+        />
+
+        <SmallMetric
+          label="Vehicle document alerts"
+          value={
+            alerts?.vehicleDocumentAlerts
+          }
+          warning={
+            alerts?.vehicleDocumentAlerts > 0
+          }
+        />
+
+        <SmallMetric
+          label="Learner licence alerts"
+          value={
+            alerts?.learnerLicenceAlerts
+          }
+          warning={
+            alerts?.learnerLicenceAlerts > 0
+          }
         />
       </div>
 
-      <div className="mt-5 rounded-xl border border-[#E5E7EB] p-4">
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-[#6B7280]">
-            Conversion rate
-          </span>
+      <div className="mt-6 grid gap-5 lg:grid-cols-2">
+        {/* Licence alerts */}
 
-          <span className="font-semibold">
-            {crm?.conversionRate != null
-              ? `${crm.conversionRate}%`
-              : "—"}
-          </span>
-        </div>
+        <div className="min-w-0">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold">
+              Licence expiry alerts
+            </h3>
 
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F3F4F6]">
-          <motion.div
-            initial={false}
-            animate={{
-              width: `${Math.max(
-                0,
-                Math.min(
-                  100,
-                  Number(crm?.conversionRate) || 0
+            <Link
+              to="/licence"
+              className="flex items-center gap-1 text-xs font-medium text-[#6B7280] hover:text-[#16181D]"
+            >
+              View all
+
+              <ChevronRight size={15} />
+            </Link>
+          </div>
+
+          {!licenceAlerts ? (
+            <EmptyState message="Licence alerts unavailable." />
+          ) : !urgentLicences.length ? (
+            <div className="flex items-center gap-3 rounded-xl bg-[#1FA971]/5 p-4 text-sm text-[#146C48]">
+              <ShieldCheck
+                size={20}
+                className="shrink-0"
+              />
+
+              No licence expiry alerts.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {urgentLicences.map(
+                (alert, index) => (
+                  <div
+                    key={
+                      alert.rtoId || index
+                    }
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] p-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <ContactRound
+                        size={20}
+                        className="shrink-0 text-[#E5484D]"
+                      />
+
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">
+                          Learner licence
+                        </p>
+
+                        <p className="mt-1 text-xs leading-5 text-[#6B7280]">
+                          {formatDashboardDate(
+                            alert.expiryDate
+                          )}
+
+                          {alert.rtoId && (
+                            <>
+                              {" · #"}
+                              {String(
+                                alert.rtoId
+                              ).slice(-6)}
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className="shrink-0 rounded-lg bg-[#E5484D]/10 px-2 py-1.5 text-xs font-semibold text-[#E5484D]">
+                      {expiryLabel(alert)}
+                    </span>
+                  </div>
                 )
-              )}%`,
-            }}
-            transition={{ duration: 0.25 }}
-            className="h-full rounded-full bg-[#1FA971]"
-          />
+              )}
+            </div>
+          )}
         </div>
+
+        {/* Vehicle alerts */}
+
+        <div className="min-w-0">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold">
+              Vehicle document alerts
+            </h3>
+
+            <Link
+              to="/vehicles"
+              className="flex items-center gap-1 text-xs font-medium text-[#6B7280] hover:text-[#16181D]"
+            >
+              View vehicles
+
+              <ChevronRight size={15} />
+            </Link>
+          </div>
+
+          {!vehicleAlerts ? (
+            <EmptyState message="Vehicle alerts unavailable." />
+          ) : !urgentDocuments.length ? (
+            <div className="flex items-center gap-3 rounded-xl bg-[#1FA971]/5 p-4 text-sm text-[#146C48]">
+              <ShieldCheck
+                size={20}
+                className="shrink-0"
+              />
+
+              No vehicle document alerts.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {urgentDocuments.map(
+                (alert, index) => (
+                  <div
+                    key={`${alert.vehicleId}-${alert.documentType}-${index}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] p-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Wrench
+                        size={20}
+                        className="shrink-0 text-[#E5484D]"
+                      />
+
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {alert.registrationNumber ||
+                            "Vehicle"}
+                        </p>
+
+                        <p className="mt-1 text-xs leading-5 text-[#6B7280]">
+                          {formatDashboardStatus(
+                            alert.documentType
+                          )}
+
+                          {" · "}
+
+                          {formatDashboardDate(
+                            alert.expiryDate
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className="shrink-0 rounded-lg bg-[#E5484D]/10 px-2 py-1.5 text-xs font-semibold text-[#E5484D]">
+                      {expiryLabel(alert)}
+                    </span>
+                  </div>
+                )
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <p className="mt-5 text-xs text-[#6B7280]">
+        The backend includes expired records and
+        documents expiring within the next 30 days.
+      </p>
+    </Panel>
+  );
+}
+
+// ========================================
+// SIMULATOR OVERVIEW
+// ========================================
+
+function SimulatorOverview({
+  simulator,
+  disruptions,
+}) {
+  return (
+    <Panel
+      title="Training operations"
+      description="Simulator, theory sessions and disruption recovery"
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <SmallMetric
+          label="Simulator machines · Current"
+          value={simulator?.totalMachines}
+        />
+
+        <SmallMetric
+          label="Available machines · Current"
+          value={simulator?.availableMachines}
+        />
+
+        <SmallMetric
+          label="Simulator sessions"
+          value={simulator?.simulatorSessions}
+        />
+
+        <SmallMetric
+          label="Completed simulator sessions"
+          value={
+            simulator?.completedSimulatorSessions
+          }
+        />
+
+        <SmallMetric
+          label="Theory sessions"
+          value={simulator?.theorySessions}
+        />
+
+        <SmallMetric
+          label="Reported disruptions"
+          value={disruptions?.total}
+          warning={
+            disruptions?.total > 0
+          }
+        />
       </div>
 
       <Link
-        to="/enquiries"
-        className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] p-3 transition hover:border-[#FFB800]"
+        to="/rescheduling"
+        className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] px-4 py-3 text-sm font-medium transition hover:border-[#FFB800]"
       >
-        <span className="flex items-center gap-2 text-xs font-medium">
-          <Clock3
-            size={16}
-            className="text-[#6B7280]"
-          />
+        Manage lesson recovery
 
-          Pending follow-ups
-        </span>
-
-        <span className="flex items-center gap-2 text-sm font-semibold">
-          {formatDashboardNumber(
-            crm?.pendingFollowUps
-          )}
-
-          <ChevronRight size={16} />
-        </span>
+        <ArrowRight size={17} />
       </Link>
     </Panel>
   );
 }
 
 // ========================================
-// LICENCE ALERTS
+// LOADING COMPONENTS
 // ========================================
 
-function LicenceAlerts({ licences }) {
+function LoadingPanel() {
   return (
-    <Panel
-      title="Licence alerts"
-      description="Expired licences and upcoming expirations"
-      to="/licence"
-    >
-      {!licences ? (
-        <EmptyState
-          title="Licence data unavailable"
-          description="The licence tracker API could not be loaded."
-          icon={ContactRound}
+    <div className="grid min-h-36 place-items-center rounded-xl bg-[#F6F7F9]">
+      <div className="text-center">
+        <LoaderCircle
+          size={25}
+          className="mx-auto animate-spin text-[#FFB800]"
         />
-      ) : licences.alerts.length === 0 ? (
-        <div className="flex items-start gap-4 rounded-xl border border-[#1FA971]/20 bg-[#1FA971]/8 p-5">
-          <CheckCircle2
-            size={24}
-            className="shrink-0 text-[#1FA971]"
-          />
 
-          <div>
-            <p className="text-sm font-semibold text-[#146C48]">
-              No current expiry alerts
-            </p>
-
-            <p className="mt-1 text-xs text-[#146C48]">
-              No recorded licences are expired or due to
-              expire within 15 days.
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {licences.alerts.map(({ record, expiry }) => (
-            <Link
-              key={record.id}
-              to="/licence"
-              className="flex items-center gap-3 rounded-xl border border-[#E5484D]/20 bg-[#E5484D]/5 p-4 transition hover:bg-[#E5484D]/10"
-            >
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E5484D]/10 text-[#E5484D]">
-                <AlertTriangle size={20} />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[#16181D]">
-                  {record.learnerName}
-                </p>
-
-                <p className="mt-1 text-xs text-[#6B7280]">
-                  {expiry.type} ·{" "}
-                  {formatDashboardDate(
-                    expiry.expiryDate
-                  )}
-                </p>
-              </div>
-
-              <span className="shrink-0 text-xs font-semibold text-[#E5484D]">
-                {expiry.expired
-                  ? "Expired"
-                  : expiry.days === 0
-                    ? "Today"
-                    : `${expiry.days} days`}
-              </span>
-            </Link>
-          ))}
-        </div>
-      )}
-    </Panel>
+        <p
+          role="status"
+          className="mt-3 text-xs text-[#6B7280]"
+        >
+          Loading records...
+        </p>
+      </div>
+    </div>
   );
 }
 
-// ========================================
-// LOADING STATE
-// ========================================
-
 function DashboardLoading() {
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => (
-          <div
-            key={index}
-            className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 motion-safe:animate-pulse"
-          >
-            <div className="h-11 w-11 rounded-xl bg-[#F3F4F6]" />
+    <div
+      role="status"
+      aria-label="Loading dashboard analytics"
+      className="space-y-5"
+    >
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from(
+          { length: 8 },
+          (_, index) => (
+            <div
+              key={index}
+              className="rounded-2xl border border-[#E5E7EB] bg-white p-5"
+            >
+              <div className="motion-safe:animate-pulse">
+                <div className="h-11 w-11 rounded-xl bg-[#E5E7EB]" />
 
-            <div className="h-4 w-24 rounded bg-[#E5E7EB]" />
+                <div className="mt-5 h-3 w-28 rounded bg-[#E5E7EB]" />
 
-            <div className="h-8 w-28 rounded bg-[#E5E7EB]" />
-          </div>
-        ))}
+                <div className="mt-3 h-8 w-24 rounded bg-[#E5E7EB]" />
+
+                <div className="mt-4 h-3 w-full rounded bg-[#F3F4F6]" />
+              </div>
+            </div>
+          )
+        )}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
-        <div className="h-80 rounded-2xl border border-[#E5E7EB] bg-white motion-safe:animate-pulse lg:col-span-2" />
+        <div className="lg:col-span-2">
+          <LoadingPanel />
+        </div>
 
-        <div className="h-80 rounded-2xl border border-[#E5E7EB] bg-white motion-safe:animate-pulse" />
+        <LoadingPanel />
       </div>
     </div>
   );
 }
 
 // ========================================
-// MAIN OWNER DASHBOARD
+// ERROR NOTICE
+// ========================================
+
+function ErrorNotice({
+  title,
+  message,
+  onRetry,
+  loading,
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-start gap-3 rounded-2xl border border-[#E5484D]/20 bg-[#E5484D]/5 p-5"
+    >
+      <AlertTriangle
+        size={21}
+        className="mt-0.5 shrink-0 text-[#E5484D]"
+      />
+
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-[#E5484D]">
+          {title}
+        </p>
+
+        <p className="mt-2 text-xs leading-5 text-[#6B7280]">
+          {message}
+        </p>
+      </div>
+
+      {onRetry && (
+        <button
+          type="button"
+          disabled={loading}
+          onClick={onRetry}
+          className="rounded-lg border border-[#E5484D]/20 bg-white px-3 py-2 text-xs font-semibold text-[#E5484D] disabled:opacity-50"
+        >
+          Retry
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ========================================
+// DASHBOARD MAIN PAGE
 // ========================================
 
 export default function OwnerDashboard() {
-  const reducedMotion = useReducedMotion();
+  const user =
+    getAuthSession();
 
-  const [now, setNow] = useState(() => Date.now());
+  const reducedMotion =
+    useReducedMotion();
 
-  const {
-    data,
-    loading,
-    error,
-    refresh,
-  } = useApiResource(getOwnerDashboard);
+  const [period, setPeriod] =
+    useState("today");
 
-  const session = getAuthSession();
+  // ========================================
+  // SUMMARY API
+  // ========================================
 
-  const ownerName =
-    session?.name ||
-    session?.user?.name ||
-    "Owner";
+  const summaryLoader =
+    useCallback(
+      (signal) =>
+        getOwnerDashboard(
+          period,
+          signal
+        ),
+      [period]
+    );
 
-  const firstName =
-    ownerName.trim().split(/\s+/)[0] || "Owner";
+  const summaryResource =
+    useApiResource(summaryLoader);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-    }, 15000);
+  // Do not display the old period's data
+  // when Today / Week / Month changes.
 
-    return () => window.clearInterval(timer);
-  }, []);
+  const summary =
+    summaryResource.data?.period === period
+      ? summaryResource.data
+      : null;
 
-  const metrics = useMemo(
-    () => calculateDashboardMetrics(data, now),
-    [data, now]
+  // ========================================
+  // INDEPENDENT DETAIL API REQUESTS
+  // ========================================
+
+  const detailResource =
+    useApiResource(
+      getOwnerDashboardDetails
+    );
+
+  const details =
+    detailResource.data;
+
+  const snapshotTime =
+    details?.fetchedAt
+      ? new Date(details.fetchedAt).getTime()
+      : Date.now();
+
+  const availability = useMemo(
+    () =>
+      calculateAvailableCars(
+        details?.vehicles,
+        details?.lessons,
+        snapshotTime
+      ),
+    [
+      details,
+      snapshotTime,
+    ]
   );
 
-  const {
-    lessons,
-    finance,
-    courses,
-    fleet,
-    licences,
-  } = metrics;
+  const upcomingLessons = useMemo(
+    () =>
+      getUpcomingLessons(
+        details?.lessons,
+        snapshotTime
+      ),
+    [
+      details,
+      snapshotTime,
+    ]
+  );
 
-  const failedSources = data?.errors || [];
+  const now =
+    summary?.fetchedAt
+      ? new Date(summary.fetchedAt).getTime()
+      : Date.now();
 
-  const dateLabel = new Intl.DateTimeFormat(
-    "en-IN",
-    {
-      timeZone: "Asia/Kolkata",
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }
-  ).format(new Date(now));
+  const urgentLicences =
+    getUrgentLicenceCount(
+      summary?.rto?.llExpiryAlerts,
+      now
+    );
+
+  const currentPeriod =
+    DASHBOARD_PERIODS.find(
+      (item) =>
+        item.id === period
+    )?.label;
+
+  const loading =
+    summaryResource.loading ||
+    detailResource.loading;
+
+  function refreshDashboard() {
+    summaryResource.refresh();
+    detailResource.refresh();
+  }
+
+  const firstName =
+    user?.name
+      ?.trim()
+      .split(/\s+/)[0] ||
+    "Owner";
+
+  // ========================================
+  // STAT CARD CONFIGURATION
+  // ========================================
 
   const cards = [
     {
-      title: "Today's lessons",
-      value: lessons?.total,
+      title:
+        period === "today"
+          ? "Today's lessons"
+          : `${currentPeriod} lessons`,
 
-      description: lessons
-        ? `${lessons.completed} completed · ${lessons.inProgress} ongoing`
-        : "Lesson data unavailable",
+      value:
+        summary?.lessons?.total,
 
-      icon: CalendarDays,
-      tone: "neutral",
-      to: "/timetable",
+      icon:
+        CalendarDays,
+
+      description:
+        "All lesson records in selected period",
+
+      to:
+        "/timetable",
     },
 
     {
-      title: "Pending payments",
-      value: finance?.outstandingPaise,
+      title:
+        "Collected revenue",
 
-      description: finance
-        ? `${finance.pendingLearners} learners with outstanding fees`
-        : "Payment data unavailable",
+      value:
+        summary?.finance?.collectedSchoolFeesPaise,
 
-      icon: Wallet,
+      icon:
+        IndianRupee,
 
-      tone:
-        finance?.outstandingPaise > 0
-          ? "warning"
-          : finance
-            ? "success"
-            : "neutral",
+      currency:
+        true,
 
-      currency: true,
-      to: "/payments",
+      description:
+        `${currentPeriod} · Successful school payments`,
+
+      to:
+        "/payments",
     },
 
     {
-      title: "Expiring licences",
-      value: licences?.expiring,
+      title:
+        "Pending dues",
 
-      description: licences
-        ? `Within 15 days · ${licences.expired} expired`
-        : "Licence data unavailable",
+      value:
+        summary?.finance?.pendingDuesPaise,
 
-      icon: ContactRound,
+      icon:
+        Wallet,
 
-      tone:
-        licences?.expiring > 0 ||
-        licences?.expired > 0
-          ? "warning"
-          : "neutral",
+      currency:
+        true,
 
-      to: "/licence",
+      description:
+        "Current outstanding enrollment balance",
+
+      to:
+        "/payments",
     },
 
     {
-      title: "Free cars now",
-      value: fleet?.freeCars,
+      title:
+        "Free cars",
 
-      description: fleet
-        ? fleet.schoolOpen
-          ? `${fleet.eligibleCars} eligible cars in fleet`
-          : "School hours: 6 AM – 8 PM"
-        : "Fleet data unavailable",
+      value:
+        availability?.freeCars,
 
-      displayOverride:
-        fleet && !fleet.schoolOpen
-          ? "Closed"
-          : undefined,
+      icon:
+        CarFront,
 
-      icon: CarFront,
+      description:
+        availability
+          ? availability.schoolOpen
+            ? "Current unoccupied eligible cars"
+            : "Outside school hours"
+          : "Availability unavailable",
 
-      tone:
-        fleet?.freeCars > 0 && fleet?.schoolOpen
-          ? "success"
-          : "neutral",
+      to:
+        "/vehicles",
+    },
 
-      to: "/vehicles",
+    {
+      title:
+        "Active learners",
+
+      value:
+        summary?.overview?.activeLearners,
+
+      icon:
+        UsersRound,
+
+      description:
+        "Current verified active learners",
+
+      to:
+        "/learners",
+    },
+
+    {
+      title:
+        "Expiring licences",
+
+      value:
+        urgentLicences,
+
+      icon:
+        ContactRound,
+
+      warning:
+        urgentLicences > 0,
+
+      description:
+        "Learner licences expiring within 15 days",
+
+      to:
+        "/licence",
+    },
+
+    {
+      title:
+        "New enquiries",
+
+      value:
+        summary?.leads?.total,
+
+      icon:
+        TrendingUp,
+
+      description:
+        `${currentPeriod} · New CRM enquiries`,
+
+      to:
+        "/enquiries",
+    },
+
+    {
+      title:
+        "Completed lessons",
+
+      value:
+        summary?.lessons?.completed,
+
+      icon:
+        CheckCircle2,
+
+      description:
+        `${currentPeriod} · Completed practical sessions`,
+
+      to:
+        "/timetable",
     },
   ];
 
   return (
-    <motion.main
+    <motion.div
       initial={
         reducedMotion
           ? false
-          : { opacity: 0, y: 8 }
+          : {
+              opacity: 0,
+              y: 8,
+            }
       }
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22 }}
-      className="mx-auto max-w-[1800px] space-y-6"
+      animate={{
+        opacity: 1,
+        y: 0,
+      }}
+      transition={{
+        duration: 0.24,
+      }}
+      className="space-y-6 pb-16 text-[#16181D]"
     >
-      {/* Greeting and refresh */}
+      {/* ========================================
+          DASHBOARD HEADER
+      ======================================== */}
 
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-xs font-medium text-[#6B7280]">
-            <CalendarDays size={15} />
+          <p className="text-xs font-semibold text-[#6B7280]">
+            FIRSTGEAR WORKSPACE
+          </p>
 
-            {dateLabel}
-          </div>
-
-          <h1 className="font-heading text-3xl font-bold tracking-tight text-[#16181D] sm:text-4xl">
-            {getGreeting()}, {firstName}!
-
-            <span className="text-[#FFB800]">.</span>
+          <h1 className="mt-2 font-heading text-3xl font-bold tracking-tight sm:text-4xl">
+            {getGreeting()}, {firstName}.
           </h1>
 
-          <p className="mt-2 text-sm text-[#6B7280]">
-            Here's what's happening at your driving
-            school.
+          <p className="mt-3 text-sm text-[#6B7280]">
+            Here is your driving school's
+            performance and operational overview.
           </p>
         </div>
 
-        <motion.button
+        <button
           type="button"
           disabled={loading}
-          onClick={refresh}
-          whileTap={
-            reducedMotion
-              ? undefined
-              : { scale: 0.97 }
-          }
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-sm font-semibold text-[#16181D] transition hover:border-[#FFB800] disabled:opacity-50"
+          onClick={refreshDashboard}
+          className={buttonClass}
         >
           <RefreshCw
             size={17}
             className={
-              loading ? "animate-spin" : ""
+              loading
+                ? "animate-spin"
+                : ""
             }
           />
 
-          Refresh dashboard
-        </motion.button>
+          {loading
+            ? "Refreshing..."
+            : "Refresh data"}
+        </button>
       </header>
 
-      {/* Quick actions */}
+      {/* ========================================
+          PERIOD FILTER
+      ======================================== */}
+
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F3F4F6]">
+            <CalendarDays size={19} />
+          </div>
+
+          <div>
+            <p className="text-sm font-semibold">
+              Analytics period
+            </p>
+
+            <p className="mt-1 text-xs text-[#6B7280]">
+              {summary
+                ? formatDashboardRange(
+                    summary.dateRange
+                  )
+                : `${currentPeriod} · Asia/Kolkata`}
+            </p>
+          </div>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Dashboard analytics period"
+          className="flex gap-1 rounded-xl bg-[#F3F4F6] p-1"
+        >
+          {DASHBOARD_PERIODS.map(
+            (item) => (
+              <button
+                type="button"
+                key={item.id}
+                aria-pressed={
+                  period === item.id
+                }
+                onClick={() =>
+                  setPeriod(item.id)
+                }
+                className={`relative isolate rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors sm:px-5 ${
+                  period === item.id
+                    ? "text-[#16181D]"
+                    : "text-[#6B7280] hover:text-[#16181D]"
+                }`}
+              >
+                {period === item.id && (
+                  <motion.span
+                    layoutId="dashboard-period"
+                    transition={{
+                      duration:
+                        reducedMotion ? 0 : 0.2,
+                    }}
+                    className="absolute inset-0 -z-10 rounded-lg bg-[#FFB800]"
+                  />
+                )}
+
+                {item.label}
+              </button>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* ========================================
+          QUICK ACTIONS
+      ======================================== */}
 
       <div className="flex flex-wrap gap-3">
         <Link
           to="/timetable"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-5 py-3 text-sm font-semibold text-[#16181D] transition hover:bg-[#EBA900]"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-4 py-3 text-sm font-semibold text-[#16181D] transition hover:bg-[#F0AD00]"
         >
           <CalendarDays size={18} />
 
-          Book lesson
-
-          <ArrowRight size={16} />
+          Manage timetable
         </Link>
 
         <Link
           to="/enquiries"
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-sm font-semibold transition hover:border-[#FFB800]"
+          className={buttonClass}
         >
           <UsersRound size={18} />
 
@@ -1389,7 +2424,7 @@ export default function OwnerDashboard() {
 
         <Link
           to="/payments"
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-sm font-semibold transition hover:border-[#FFB800]"
+          className={buttonClass}
         >
           <Wallet size={18} />
 
@@ -1397,124 +2432,185 @@ export default function OwnerDashboard() {
         </Link>
       </div>
 
-      {/* API errors */}
+      {/* ========================================
+          API ERRORS
+      ======================================== */}
 
-      {(error || failedSources.length > 0) && (
-        <div
-          role="alert"
-          className="rounded-xl border border-[#E5484D]/25 bg-[#E5484D]/8 p-5"
-        >
-          <div className="flex flex-wrap items-start gap-3">
-            <AlertTriangle
-              size={21}
-              className="shrink-0 text-[#E5484D]"
-            />
+      {summaryResource.error &&
+        !summaryResource.loading && (
+          <ErrorNotice
+            title="Dashboard summary unavailable"
+            message={
+              `${summaryResource.error}${
+                summary
+                  ? " Showing the last successfully fetched summary for this period."
+                  : ""
+              }`
+            }
+            loading={summaryResource.loading}
+            onRetry={summaryResource.refresh}
+          />
+        )}
 
-            <div className="flex-1">
-              <p className="text-sm font-semibold text-[#E5484D]">
-                Some dashboard data could not be loaded
-              </p>
+      {detailResource.error && (
+        <ErrorNotice
+          title="Dashboard details unavailable"
+          message={detailResource.error}
+          loading={detailResource.loading}
+          onRetry={detailResource.refresh}
+        />
+      )}
 
-              {error && (
-                <p className="mt-1 text-xs text-[#E5484D]">
-                  {error.message || String(error)}
-                </p>
-              )}
+      {details?.errors?.map(
+        (error) => (
+          <ErrorNotice
+            key={error.key}
+            title={error.label}
+            message={error.message}
+            loading={detailResource.loading}
+            onRetry={detailResource.refresh}
+          />
+        )
+      )}
 
-              {failedSources.map((source) => (
-                <p
-                  key={source.key}
-                  className="mt-1 text-xs text-[#E5484D]"
-                >
-                  {source.label}: {source.message}
-                </p>
+      {/* ========================================
+          MAIN STATISTICS
+      ======================================== */}
+
+      {!summary &&
+        !summaryResource.error ? (
+          <DashboardLoading />
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {cards.map((card) => (
+                <StatCard
+                  key={card.title}
+                  {...card}
+                />
               ))}
-
-              <p className="mt-2 text-xs text-[#6B7280]">
-                Successfully loaded information remains
-                visible below.
-              </p>
             </div>
 
-            <button
-              type="button"
-              disabled={loading}
-              onClick={refresh}
-              className="text-sm font-semibold text-[#E5484D] underline disabled:opacity-50"
-            >
-              Retry
-            </button>
-          </div>
+            {/* ========================================
+                REVENUE AND COURSE ANALYTICS
+            ======================================== */}
+
+            <div className="grid gap-5 xl:grid-cols-3">
+              <div className="min-w-0 xl:col-span-2">
+                <DailyRevenueChart
+                  key={period}
+                  finance={summary?.finance}
+                  period={period}
+                />
+              </div>
+
+              <CourseRevenueChart
+                finance={summary?.finance}
+              />
+            </div>
+
+            {/* ========================================
+                LESSON AND ADMISSION ANALYTICS
+            ======================================== */}
+
+            <div className="grid gap-5 lg:grid-cols-2">
+              <LessonOverview
+                lessons={summary?.lessons}
+              />
+
+              <LeadAnalytics
+                leads={summary?.leads}
+                enrollments={summary?.enrollments}
+              />
+            </div>
+
+            {/* ========================================
+                FINANCIAL ANALYTICS
+            ======================================== */}
+
+            <div className="grid gap-5 xl:grid-cols-2">
+              <FinanceOverview
+                finance={summary?.finance}
+                fleet={summary?.fleet}
+                payroll={summary?.payroll}
+              />
+
+              <PaymentMethods
+                finance={summary?.finance}
+              />
+            </div>
+
+            {/* ========================================
+                BUSINESS OPERATIONS
+            ======================================== */}
+
+            <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+              <FleetOverview
+                fleet={summary?.fleet}
+                overview={summary?.overview}
+                availability={availability}
+              />
+
+              <InstructorOverview
+                instructors={summary?.instructors}
+                overview={summary?.overview}
+                payroll={summary?.payroll}
+              />
+
+              <RTOOverview
+                rto={summary?.rto}
+              />
+            </div>
+
+            {/* ========================================
+                CRITICAL ALERTS
+            ======================================== */}
+
+            <AlertsOverview
+              rto={summary?.rto}
+              fleet={summary?.fleet}
+              alerts={summary?.alerts}
+              now={now}
+            />
+
+            {/* ========================================
+                TRAINING OPERATIONS
+            ======================================== */}
+
+            <SimulatorOverview
+              simulator={summary?.simulator}
+              disruptions={summary?.disruptions}
+            />
+          </>
+        )}
+
+      {/* ========================================
+          RECENT ACTIVITY
+      ======================================== */}
+
+      <div className="grid gap-5 xl:grid-cols-5">
+        <div className="min-w-0 xl:col-span-3">
+          <RecentEnquiries
+            enquiries={
+              details?.enquiries ?? null
+            }
+            loading={detailResource.loading}
+          />
         </div>
-      )}
 
-      {loading && !data ? (
-        <DashboardLoading />
-      ) : (
-        <>
-          {/* Main statistics */}
+        <div className="min-w-0 xl:col-span-2">
+          <UpcomingLessons
+            lessons={upcomingLessons}
+            loading={detailResource.loading}
+          />
+        </div>
+      </div>
 
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-5">
-            {cards.map((card, index) => (
-              <StatCard
-                key={card.title}
-                {...card}
-                index={index}
-              />
-            ))}
-          </div>
+      {/* ========================================
+          FOOTER
+      ======================================== */}
 
-          {/* Analytics */}
-
-          <div className="grid gap-5 lg:grid-cols-3">
-            <div className="min-w-0 lg:col-span-2">
-              <RevenueChart
-                courses={courses}
-                finance={finance}
-              />
-            </div>
-
-            <LessonOverview lessons={lessons} />
-          </div>
-
-          {/* Recent activity */}
-
-          <div className="grid gap-5 xl:grid-cols-5">
-            <div className="min-w-0 xl:col-span-3">
-              <RecentEnquiries
-                enquiries={data?.enquiries ?? null}
-              />
-            </div>
-
-            <div className="min-w-0 xl:col-span-2">
-              <UpcomingLessons lessons={lessons} />
-            </div>
-          </div>
-
-          {/* Licence expiry notifications */}
-
-          <LicenceAlerts licences={licences} />
-
-          {/* School operations */}
-
-          <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
-            <FleetOverview fleet={fleet} />
-
-            <InstructorOverview
-              instructors={data?.instructors}
-            />
-
-            <CRMOverview
-              crm={data?.crm}
-              finance={finance}
-            />
-          </div>
-        </>
-      )}
-
-      {/* Last refresh information */}
-
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] py-4 text-xs text-[#6B7280]">
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pb-4 pt-5 text-xs text-[#6B7280]">
         <p>
           FirstGear · Driving school management
         </p>
@@ -1523,30 +2619,36 @@ export default function OwnerDashboard() {
           {loading ? (
             <>
               <LoaderCircle
-                size={14}
+                size={15}
                 className="animate-spin"
               />
 
-              Refreshing backend data...
+              Loading backend data...
             </>
-          ) : data?.fetchedAt ? (
+          ) : summary?.fetchedAt ? (
             <>
               <span
                 className={`h-2 w-2 rounded-full ${
-                  failedSources.length
+                  summaryResource.error ||
+                  detailResource.error ||
+                  details?.errors?.length
                     ? "bg-[#E5484D]"
                     : "bg-[#1FA971]"
                 }`}
               />
 
-              Last refreshed{" "}
-              {formatDashboardTime(data.fetchedAt)}
+              Summary refreshed at
+              {" "}
+
+              {formatDashboardTime(
+                summary.fetchedAt
+              )}
             </>
           ) : (
-            "Backend data unavailable"
+            "Dashboard summary unavailable"
           )}
         </div>
       </footer>
-    </motion.main>
+    </motion.div>
   );
 }

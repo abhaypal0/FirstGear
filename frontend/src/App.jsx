@@ -43,7 +43,7 @@ import {
 } from "./features/auth/services/api.js";
 
 // ========================================
-// OWNER LAYOUT
+// APPLICATION LAYOUT
 // ========================================
 
 import AppLayout from "./features/auth/components/layout/AppLayout.jsx";
@@ -69,6 +69,8 @@ import Vehicles from "./features/dashboard/pages/Vehicles.jsx";
 import Instructors from "./features/dashboard/pages/Instructors.jsx";
 
 import Payments from "./features/dashboard/pages/Payments.jsx";
+
+import InstructorPayroll from "./features/dashboard/pages/InstructorPayroll.jsx";
 
 // ========================================
 // ROLE-SPECIFIC PORTALS
@@ -216,7 +218,7 @@ function ProtectedRoute({
 }
 
 // ========================================
-// PUBLIC AUTH ROUTE
+// PUBLIC AUTHENTICATION ROUTE
 // ========================================
 
 function PublicRoute({
@@ -360,13 +362,17 @@ export default function App() {
       signal: controller.signal,
     })
       .then(() => {
-        if (!controller.signal.aborted) {
+        if (
+          !controller.signal.aborted
+        ) {
           setStatus("ready");
           setError("");
         }
       })
       .catch((error) => {
-        if (!controller.signal.aborted) {
+        if (
+          !controller.signal.aborted
+        ) {
           setStatus("error");
 
           setError(
@@ -391,27 +397,21 @@ export default function App() {
 
   const sessionProps = {
     status,
-
     error,
-
     onRetry: retrySession,
   };
 
   return (
     <BrowserRouter>
       <Routes>
-        {/* ========================================
-            PUBLIC WEBSITE
-        ======================================== */}
+        {/* PUBLIC WEBSITE */}
 
         <Route
           path="/"
           element={<LandingPage />}
         />
 
-        {/* ========================================
-            LOGIN / REGISTER
-        ======================================== */}
+        {/* AUTHENTICATION */}
 
         <Route
           path="/login"
@@ -431,9 +431,7 @@ export default function App() {
           }
         />
 
-        {/* ========================================
-            PASSWORD RECOVERY
-        ======================================== */}
+        {/* PASSWORD RECOVERY */}
 
         <Route
           path="/forgot-password"
@@ -445,9 +443,7 @@ export default function App() {
           element={<ResetPassword />}
         />
 
-        {/* ========================================
-            LOGOUT
-        ======================================== */}
+        {/* LOGOUT */}
 
         <Route
           path="/logout"
@@ -455,16 +451,12 @@ export default function App() {
             status === "ready" ? (
               <LogoutPage />
             ) : (
-              <SessionStatus
-                {...sessionProps}
-              />
+              <SessionStatus {...sessionProps} />
             )
           }
         />
 
-        {/* ========================================
-            OWNER AND ADMIN DASHBOARD
-        ======================================== */}
+        {/* OWNER AND ADMIN */}
 
         <Route
           element={
@@ -522,9 +514,7 @@ export default function App() {
           </Route>
         </Route>
 
-        {/* ========================================
-            LEARNER PORTAL
-        ======================================== */}
+        {/* LEARNER PORTAL */}
 
         <Route
           element={
@@ -550,9 +540,7 @@ export default function App() {
           />
         </Route>
 
-        {/* ========================================
-            INSTRUCTOR PORTAL
-        ======================================== */}
+        {/* INSTRUCTOR PORTAL */}
 
         <Route
           element={
@@ -578,9 +566,7 @@ export default function App() {
           />
         </Route>
 
-        {/* ========================================
-            NOTIFICATION CENTRE
-        ======================================== */}
+        {/* NOTIFICATIONS */}
 
         <Route
           element={
@@ -601,9 +587,7 @@ export default function App() {
           />
         </Route>
 
-        {/* ========================================
-            SKILL ASSESSMENTS
-        ======================================== */}
+        {/* SKILL ASSESSMENTS AND PAYROLL */}
 
         <Route
           element={
@@ -621,11 +605,14 @@ export default function App() {
             path="/assessments"
             element={<SkillAssessments />}
           />
+
+          <Route
+            path="/payroll"
+            element={<InstructorPayroll />}
+          />
         </Route>
 
-        {/* ========================================
-            LESSON RESCHEDULING
-        ======================================== */}
+        {/* LESSON RESCHEDULING */}
 
         <Route
           element={
@@ -645,9 +632,7 @@ export default function App() {
           />
         </Route>
 
-        {/* ========================================
-            UNKNOWN ROUTES
-        ======================================== */}
+        {/* UNKNOWN ROUTES */}
 
         <Route
           path="*"
