@@ -1,0 +1,448 @@
+
+import userModel from "../models/user.model.js";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcryptjs";
+import validator from "validator";
+import { sendEmail } from "../services/email.js";
+
+// ================= COOKIE OPTIONS =================
+
+const authCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/",
+};
+
+// ================= REGISTER =================
+
+export const register = async (req, res) => {
+  try {
+    const { name, phone, password } = req.body;
+
+    const email =
+      typeof req.body.email === "string"
+        ? req.body.email.trim().toLowerCase()
+        : "";
+
+    if (
+      typeof name !== "string" ||
+      !name.trim() ||
+      !email ||
+      typeof phone !== "string" ||
+      typeof password !== "string"
+    ) {
+      return res.status(400).json({
+        message: "All fields are required",
+        success: false,
+      });
+    }
+
+    if (!validator.isEmail(email)) {
+      return res.status(400).json({
+        message: "Invalid email address",
+        success: false,
+      });
+    }
+
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      return res.status(400).json({
+        message: "Invalid phone number",
+        success: false,
+      });
+    }
+
+    if (
+      password.length < 8 ||
+      Buffer.byteLength(password, "utf8") > 72
+    ) {
+      return res.status(400).json({
+        message: "Password must be at least 8 characters and at most 72 bytes",
+        success: false,
+      });
+    }
+
+    const secret = process.env.EMAIL_VERIFICATION_SECRET;
+
+    if (!secret) {
+      return res.status(500).json({
+        message: "Verification secret is not configured",
+        success: false,
+      });
+    }
+
+    const isUserExist = await userModel.findOne({
+      $or: [{ email }, { phone }],
+    });
+
+    if (isUserExist) {
+      return res.status(409).json({
+        message: "User already exists with this email or phone",
+        success: false,
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+
+    const user = await userModel.create({
+      name: name.trim(),
+      email,
+      phone,
+      password: hashedPassword,
+      role: "learner",
+      verified: false,
+      status: "active",
+    });
+
+    // Generate verification token
+
+    const verificationToken = jwt.sign(
+      {
+        id: user._id.toString(),
+        email: user.email,
+        purpose: "email_verification",
+      },
+      secret,
+      {
+        expiresIn: "15m",
+        algorithm: "HS256",
+      }
+    );
+
+    // Create verification URL
+
+    const backendUrl = (
+      process.env.BACKEND_URL ||
+      `http://localhost:${process.env.PORT || 5000}`
+    ).replace(/\/$/, "");
+
+    const verificationUrl =
+      `${backendUrl}/api/auth/verify-email?token=${encodeURIComponent(verificationToken)}`;
+
+    // Send verification email
+
+    await sendEmail(
+      email,
+      "Verify Your FirstGear Account",
+      `Please verify your email: ${verificationUrl}`,
+      `
+        <h1>FirstGear Driving School</h1>
+        <h2>Welcome to FirstGear!</h2>
+
+        <p>Thank you for registering.</p>
+
+        <p>Please click below to verify your email.</p>
+
+        <a href="${verificationUrl}">
+          Verify Email
+        </a>
+
+        <p>This link will expire in 15 minutes.</p>
+      `
+    ).catch(async (error) => {
+      await userModel.deleteOne({
+        _id: user._id,
+        verified: false,
+      });
+
+      throw error;
+    });
+
+    return res.status(201).json({
+      message:
+        "Registration successful. Please verify your email.",
+      success: true,
+    });
+
+  } catch (error) {
+    console.error("Register Error:", error.message);
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "Email or phone already registered",
+        success: false,
+      });
+    }
+
+    if (error.name === "ValidationError") {
+      return res.status(400).json({
+        message: error.message,
+        success: false,
+      });
+    }
+
+    return res.status(500).json({
+      message: "Registration failed",
+      success: false,
+    });
+  }
+};
+
+
+// ================= VERIFY EMAIL =================
+
+export const verifyEmail = async (req, res) => {
+  try {
+    const { token } = req.query;
+
+    if (!token || typeof token !== "string") {
+      return res.status(400).send(
+        "Verification token is missing."
+      );
+    }
+
+    const secret = process.env.EMAIL_VERIFICATION_SECRET;
+
+    if (!secret) {
+      return res.status(500).send(
+        "Verification secret is not configured."
+      );
+    }
+
+    const decoded = jwt.verify(token, secret, {
+      algorithms: ["HS256"],
+    });
+
+    if (decoded.purpose !== "email_verification") {
+      return res.status(400).send(
+        "Invalid verification token."
+      );
+    }
+
+    const user = await userModel.findOne({
+      _id: decoded.id,
+      email: decoded.email,
+    });
+
+    if (!user) {
+      return res.status(404).send("User not found.");
+    }
+
+    if (user.verified) {
+      return res.status(200).send(`
+        <h2>Email is already verified.</h2>
+        <p>You can login to your account.</p>
+      `);
+    }
+
+    user.verified = true;
+
+    await user.save();
+
+    return res.status(200).send(`
+      <h1>FirstGear Driving School</h1>
+      <h2>Email Verified Successfully!</h2>
+      <p>Your account is now verified.</p>
+      <p>You can login to your account.</p>
+    `);
+
+  } catch (error) {
+    if (error.name === "TokenExpiredError") {
+      return res.status(400).send(
+        "Verification link has expired."
+      );
+    }
+
+    if (error.name === "JsonWebTokenError") {
+      return res.status(400).send(
+        "Invalid verification link."
+      );
+    }
+
+    console.error("Verification Error:", error.message);
+
+    return res.status(500).send(
+      "Email verification failed."
+    );
+  }
+};
+
+
+// ================= LOGIN =================
+
+export const login = async (req, res) => {
+  try {
+    const { password } = req.body;
+
+    const email =
+      typeof req.body.email === "string"
+        ? req.body.email.trim().toLowerCase()
+        : "";
+
+    if (!email || typeof password !== "string" || !password) {
+      return res.status(400).json({
+        message: "Email and password are required",
+        success: false,
+      });
+    }
+
+    const user = await userModel
+      .findOne({ email })
+      .select("+password +tokenVersion");
+
+    if (!user || !user.password) {
+      return res.status(401).json({
+        message: "Invalid email or password",
+        success: false,
+      });
+    }
+
+    const isPasswordMatched = await bcrypt.compare(
+      password,
+      user.password
+    );
+
+    if (!isPasswordMatched) {
+      return res.status(401).json({
+        message: "Invalid email or password",
+        success: false,
+      });
+    }
+
+    if (!user.verified) {
+      return res.status(403).json({
+        message: "Please verify your email first",
+        success: false,
+      });
+    }
+
+    if (user.status !== "active") {
+      return res.status(403).json({
+        message: "Your account is inactive. Contact administration.",
+        success: false,
+      });
+    }
+
+    const secret = process.env.SECRET_KEY;
+
+    if (!secret) {
+      return res.status(500).json({
+        message: "Authentication secret is not configured",
+        success: false,
+      });
+    }
+
+    // Generate authentication token
+
+    const token = jwt.sign(
+      {
+        id: user._id.toString(),
+        purpose: "authentication",
+        version: user.tokenVersion ?? 0,
+      },
+      secret,
+      {
+        expiresIn: "7d",
+        algorithm: "HS256",
+      }
+    );
+
+    // Update last login
+
+    user.lastLogin = new Date();
+
+    await user.save();
+
+    // Set authentication cookie
+
+    res.cookie("token", token, {
+      ...authCookieOptions,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return res.status(200).json({
+      message: "Login successful",
+      success: true,
+
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        avatar: user.avatar,
+        verified: user.verified,
+        status: user.status,
+        lastLogin: user.lastLogin,
+      },
+    });
+
+  } catch (error) {
+    console.error("Login Error:", error.message);
+
+    return res.status(500).json({
+      message: "Login failed",
+      success: false,
+    });
+  }
+};
+
+
+// ================= GET CURRENT USER =================
+
+export const getme = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({
+        message: "Unauthorized",
+        success: false,
+      });
+    }
+
+    const user = await userModel
+      .findById(userId)
+      .select("-password -tokenVersion");
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+        success: false,
+      });
+    }
+
+    if (user.status !== "active" || !user.verified) {
+      return res.status(403).json({
+        message: "Account access denied",
+        success: false,
+      });
+    }
+
+    return res.status(200).json({
+      message: "User fetched successfully",
+      success: true,
+      user,
+    });
+
+  } catch (error) {
+    console.error("Get User Error:", error.message);
+
+    return res.status(500).json({
+      message: "Failed to fetch user",
+      success: false,
+    });
+  }
+};
+
+
+// ================= LOGOUT =================
+
+export const logout = async (req, res) => {
+  try {
+    res.clearCookie("token", authCookieOptions);
+
+    return res.status(200).json({
+      message: "Logout successful",
+      success: true,
+    });
+
+  } catch (error) {
+    console.error("Logout Error:", error.message);
+
+    return res.status(500).json({
+      message: "Logout failed",
+      success: false,
+    });
+  }
+};
