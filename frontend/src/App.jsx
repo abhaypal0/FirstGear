@@ -12,25 +12,29 @@ import {
   Outlet,
   Link,
   useNavigate,
-  useLocation,
 } from "react-router-dom";
 
+// Public website
 import LandingPage from "./features/landing/pages/LandingPage.jsx";
 
+// Authentication
 import Login from "./features/auth/pages/Login.jsx";
 import Register from "./features/auth/pages/Register.jsx";
 
 import {
   USE_LIVE_AUTH,
+  STAFF_ROLES,
   isAuthenticated,
+  getAuthSession,
+  getRoleHome,
   restoreAuthSession,
   logoutOwner,
 } from "./features/auth/services/api.js";
 
+// Owner layout
 import AppLayout from "./features/auth/components/layout/AppLayout.jsx";
 
-// DASHBOARD PAGES
-
+// Owner dashboard pages
 import OwnerDashboard from "./features/dashboard/pages/OwnerDashboard.jsx";
 import Courses from "./features/dashboard/pages/Courses.jsx";
 import Enquiries from "./features/dashboard/pages/Enquiries.jsx";
@@ -41,9 +45,13 @@ import Vehicles from "./features/dashboard/pages/Vehicles.jsx";
 import Instructors from "./features/dashboard/pages/Instructors.jsx";
 import Payments from "./features/dashboard/pages/Payments.jsx";
 
-// =====================================
+// Role-specific portals
+import LearnerPortal from "./features/portals/pages/LearnerPortal.jsx";
+import InstructorPortal from "./features/portals/pages/InstructorPortal.jsx";
+
+// ========================================
 // SESSION STATUS
-// =====================================
+// ========================================
 
 function SessionStatus({
   status,
@@ -52,12 +60,9 @@ function SessionStatus({
 }) {
   return (
     <div className="grid min-h-dvh place-items-center bg-[#F8F9FB] px-5 text-[#16181D]">
-
       <div className="w-full max-w-md rounded-3xl border border-[#E5E7EB] bg-white p-8 text-center shadow-sm">
-
         {status === "checking" ? (
           <>
-
             <div
               aria-hidden="true"
               className="mx-auto h-10 w-10 rounded-full border-4 border-[#E5E7EB] border-t-[#FFB800] motion-safe:animate-spin"
@@ -73,11 +78,9 @@ function SessionStatus({
             <p className="mt-2 text-sm text-[#6B7280]">
               Connecting to FirstGear...
             </p>
-
           </>
         ) : (
           <>
-
             <h1 className="font-heading text-xl font-bold">
               Unable to verify session
             </h1>
@@ -99,25 +102,23 @@ function SessionStatus({
 
             <Link
               to="/"
-              className="mt-4 inline-block text-sm font-medium text-[#6B7280] hover:underline"
+              className="mt-4 inline-block text-sm text-[#6B7280] hover:underline"
             >
               Return to homepage
             </Link>
-
           </>
         )}
-
       </div>
-
     </div>
   );
 }
 
-// =====================================
-// PROTECTED ROUTE
-// =====================================
+// ========================================
+// ROLE-PROTECTED ROUTE
+// ========================================
 
 function ProtectedRoute({
+  allowedRoles,
   status,
   error,
   onRetry,
@@ -136,12 +137,27 @@ function ProtectedRoute({
     return <Navigate to="/login" replace />;
   }
 
+  const user = getAuthSession();
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!allowedRoles.includes(user.role)) {
+    return (
+      <Navigate
+        to={getRoleHome(user)}
+        replace
+      />
+    );
+  }
+
   return <Outlet />;
 }
 
-// =====================================
-// PUBLIC AUTH ROUTE
-// =====================================
+// ========================================
+// PUBLIC AUTHENTICATION ROUTE
+// ========================================
 
 function PublicRoute({
   children,
@@ -160,63 +176,23 @@ function PublicRoute({
   }
 
   if (isAuthenticated()) {
-    return <Navigate to="/dashboard" replace />;
+    return (
+      <Navigate
+        to={getRoleHome()}
+        replace
+      />
+    );
   }
 
   return children;
 }
 
-// =====================================
-// DATA MODE NOTICE
-// =====================================
-
-function DashboardDataNotice() {
-  const { pathname } = useLocation();
-
-  const liveModules = [
-  "/dashboard",
-  "/courses",
-  "/enquiries",
-  "/learners",
-  "/payments",
-  "/vehicles",
-  "/instructors",
-  "/timetable",
-  "/licence",
-];
-
-  return (
-    <>
-
-      {USE_LIVE_AUTH && !liveModules.includes(pathname) && (
-        <div className="mb-5 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-xs leading-5 text-[#6B7280]">
-
-          <strong className="text-[#16181D]">
-            Connected authentication.
-          </strong>
-
-          {" "}
-
-          Courses, enquiries, admissions, learners, payments,
-          vehicles and instructors use the live backend.
-          This module currently uses demo data.
-
-        </div>
-      )}
-
-      <Outlet />
-
-    </>
-  );
-}
-
-// =====================================
-// LOGOUT
-// =====================================
+// ========================================
+// LOGOUT PAGE
+// ========================================
 
 function LogoutPage() {
   const navigate = useNavigate();
-
   const logoutRequest = useRef(null);
 
   const [error, setError] = useState("");
@@ -248,17 +224,13 @@ function LogoutPage() {
     return () => {
       active = false;
     };
-
   }, [navigate]);
 
   return (
-    <div className="grid min-h-dvh place-items-center bg-[#F8F9FB] px-5">
-
+    <div className="grid min-h-dvh place-items-center bg-[#F8F9FB] px-4">
       <div className="w-full max-w-sm rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center">
-
         {error ? (
           <>
-
             <p
               role="alert"
               className="text-sm text-[#E5484D]"
@@ -269,11 +241,10 @@ function LogoutPage() {
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-4 rounded-xl bg-[#FFB800] px-5 py-3 text-sm font-semibold text-[#16181D]"
+              className="mt-4 rounded-xl bg-[#FFB800] px-5 py-3 text-sm font-semibold"
             >
               Retry logout
             </button>
-
           </>
         ) : (
           <p
@@ -283,16 +254,14 @@ function LogoutPage() {
             Signing out...
           </p>
         )}
-
       </div>
-
     </div>
   );
 }
 
-// =====================================
+// ========================================
 // MAIN APPLICATION
-// =====================================
+// ========================================
 
 export default function App() {
   const [status, setStatus] = useState(
@@ -301,7 +270,8 @@ export default function App() {
 
   const [error, setError] = useState("");
 
-  const [requestVersion, setRequestVersion] = useState(0);
+  const [requestVersion, setRequestVersion] =
+    useState(0);
 
   useEffect(() => {
     if (!USE_LIVE_AUTH) return;
@@ -322,15 +292,13 @@ export default function App() {
           setStatus("error");
 
           setError(
-            err.message || "Server connection failed."
+            err.message ||
+              "Server connection failed."
           );
         }
       });
 
-    return () => {
-      controller.abort();
-    };
-
+    return () => controller.abort();
   }, [requestVersion]);
 
   function retrySession() {
@@ -342,10 +310,16 @@ export default function App() {
     );
   }
 
+  const sessionProps = {
+    status,
+    error,
+    onRetry: retrySession,
+  };
+
   return (
     <BrowserRouter>
-
       <Routes>
+        {/* PUBLIC WEBSITE */}
 
         <Route
           path="/"
@@ -355,11 +329,7 @@ export default function App() {
         <Route
           path="/login"
           element={
-            <PublicRoute
-              status={status}
-              error={error}
-              onRetry={retrySession}
-            >
+            <PublicRoute {...sessionProps}>
               <Login />
             </PublicRoute>
           }
@@ -368,11 +338,7 @@ export default function App() {
         <Route
           path="/register"
           element={
-            <PublicRoute
-              status={status}
-              error={error}
-              onRetry={retrySession}
-            >
+            <PublicRoute {...sessionProps}>
               <Register />
             </PublicRoute>
           }
@@ -384,89 +350,128 @@ export default function App() {
             status === "ready" ? (
               <LogoutPage />
             ) : (
-              <SessionStatus
-                status={status}
-                error={error}
-                onRetry={retrySession}
-              />
+              <SessionStatus {...sessionProps} />
             )
           }
         />
 
-        {/* PROTECTED APPLICATION */}
+        {/* OWNER AND ADMIN ONLY */}
 
         <Route
           element={
             <ProtectedRoute
-              status={status}
-              error={error}
-              onRetry={retrySession}
+              {...sessionProps}
+              allowedRoles={STAFF_ROLES}
             />
           }
         >
-
           <Route element={<AppLayout />}>
+            <Route
+              path="/dashboard"
+              element={<OwnerDashboard />}
+            />
 
-            <Route element={<DashboardDataNotice />}>
+            <Route
+              path="/courses"
+              element={<Courses />}
+            />
 
-              <Route
-                path="/dashboard"
-                element={<OwnerDashboard />}
-              />
+            <Route
+              path="/enquiries"
+              element={<Enquiries />}
+            />
 
-              <Route
-                path="/courses"
-                element={<Courses />}
-              />
+            <Route
+              path="/timetable"
+              element={<Timetable />}
+            />
 
-              <Route
-                path="/enquiries"
-                element={<Enquiries />}
-              />
+            <Route
+              path="/learners"
+              element={<Learners />}
+            />
 
-              <Route
-                path="/timetable"
-                element={<Timetable />}
-              />
+            <Route
+              path="/licence"
+              element={<LicenceTracker />}
+            />
 
-              <Route
-                path="/learners"
-                element={<Learners />}
-              />
+            <Route
+              path="/vehicles"
+              element={<Vehicles />}
+            />
 
-              <Route
-                path="/instructors"
-                element={<Instructors />}
-              />
+            <Route
+              path="/instructors"
+              element={<Instructors />}
+            />
 
-              <Route
-                path="/licence"
-                element={<LicenceTracker />}
-              />
-
-              <Route
-                path="/vehicles"
-                element={<Vehicles />}
-              />
-
-              <Route
-                path="/payments"
-                element={<Payments />}
-              />
-
-            </Route>
-
+            <Route
+              path="/payments"
+              element={<Payments />}
+            />
           </Route>
-
         </Route>
+
+        {/* LEARNER ONLY */}
+
+        <Route
+          element={
+            <ProtectedRoute
+              {...sessionProps}
+              allowedRoles={["learner"]}
+            />
+          }
+        >
+          <Route
+            path="/learner/dashboard"
+            element={<LearnerPortal />}
+          />
+
+          <Route
+            path="/learner"
+            element={
+              <Navigate
+                to="/learner/dashboard"
+                replace
+              />
+            }
+          />
+        </Route>
+
+        {/* INSTRUCTOR ONLY */}
+
+        <Route
+          element={
+            <ProtectedRoute
+              {...sessionProps}
+              allowedRoles={["instructor"]}
+            />
+          }
+        >
+          <Route
+            path="/instructor/dashboard"
+            element={<InstructorPortal />}
+          />
+
+          <Route
+            path="/instructor"
+            element={
+              <Navigate
+                to="/instructor/dashboard"
+                replace
+              />
+            }
+          />
+        </Route>
+
+        {/* UNKNOWN ROUTES */}
 
         <Route
           path="*"
           element={<Navigate to="/" replace />}
         />
-
       </Routes>
-
     </BrowserRouter>
   );
 }

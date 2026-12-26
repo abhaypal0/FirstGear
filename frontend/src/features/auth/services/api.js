@@ -4,31 +4,32 @@ import {
   apiRequest,
 } from "../../../services/api.js";
 
-// =====================================
-// AUTHENTICATION MODE
-// =====================================
-
 export const USE_LIVE_AUTH =
   import.meta.env.VITE_AUTH_MODE === "api";
 
 export const DEMO_ACCOUNT =
   mockAuth.DEMO_ACCOUNT;
 
-const STAFF_ROLES = [
+export const STAFF_ROLES = [
   "owner",
   "admin",
 ];
 
+export const SUPPORTED_ROLES = [
+  "owner",
+  "admin",
+  "learner",
+  "instructor",
+];
+
 let currentUser = null;
 
-// =====================================
-// USER ADAPTER
-// =====================================
+// ========================================
+// NORMALIZE BACKEND USER
+// ========================================
 
 function normalizeUser(user) {
-  if (!user) {
-    return null;
-  }
+  if (!user) return null;
 
   const id = user.id || user._id;
 
@@ -51,22 +52,55 @@ function normalizeUser(user) {
 
     verified: user.verified,
 
+    status: user.status,
+
     schoolName:
       user.schoolName ||
       "FirstGear Driving School",
   };
 }
 
-function isStaff(user) {
+function isSupportedUser(user) {
   return Boolean(
     user &&
-    STAFF_ROLES.includes(user.role)
+    SUPPORTED_ROLES.includes(user.role) &&
+    user.status !== "inactive" &&
+    user.verified !== false
   );
 }
 
-// =====================================
+// ========================================
+// ROLE-BASED REDIRECTION
+// ========================================
+
+export function getRoleHome(user = getAuthSession()) {
+  switch (user?.role) {
+    case "owner":
+    case "admin":
+      return "/dashboard";
+
+    case "learner":
+      return "/learner/dashboard";
+
+    case "instructor":
+      return "/instructor/dashboard";
+
+    default:
+      return "/";
+  }
+}
+
+export function hasRole(...roles) {
+  const user = getAuthSession();
+
+  return Boolean(
+    user && roles.includes(user.role)
+  );
+}
+
+// ========================================
 // CURRENT SESSION
-// =====================================
+// ========================================
 
 export function getAuthSession() {
   if (!USE_LIVE_AUTH) {
@@ -81,12 +115,12 @@ export function isAuthenticated() {
     return mockAuth.isAuthenticated();
   }
 
-  return isStaff(currentUser);
+  return isSupportedUser(currentUser);
 }
 
-// =====================================
-// RESTORE SESSION AFTER REFRESH
-// =====================================
+// ========================================
+// RESTORE SESSION
+// ========================================
 
 export async function restoreAuthSession({
   signal,
@@ -98,21 +132,18 @@ export async function restoreAuthSession({
   try {
     const response = await apiRequest(
       "/auth/get-me",
-      {
-        signal,
-      }
+      { signal }
     );
 
     if (signal?.aborted) {
       return null;
     }
 
-    const user = normalizeUser(
-      response.user
-    );
+    const user = normalizeUser(response.user);
 
-    currentUser =
-      isStaff(user) ? user : null;
+    currentUser = isSupportedUser(user)
+      ? user
+      : null;
 
     return currentUser;
   } catch (error) {
@@ -136,11 +167,11 @@ export async function restoreAuthSession({
   }
 }
 
-// =====================================
-// OWNER LOGIN
-// =====================================
+// ========================================
+// LOGIN — ALL SUPPORTED ROLES
+// ========================================
 
-export async function loginOwner({
+export async function loginUser({
   email,
   password,
 }) {
@@ -151,16 +182,11 @@ export async function loginOwner({
     });
   }
 
-  const cleanEmail = String(
-    email || ""
-  )
+  const cleanEmail = String(email || "")
     .trim()
     .toLowerCase();
 
-  if (
-    !cleanEmail ||
-    !password
-  ) {
+  if (!cleanEmail || !password) {
     throw new Error(
       "Email and password are required."
     );
@@ -180,50 +206,42 @@ export async function loginOwner({
     }
   );
 
-  const user = normalizeUser(
-    response.user
-  );
+  const user = normalizeUser(response.user);
 
-  if (!isStaff(user)) {
-    // The owner portal is staff-only.
-    // A learner account must not become
-    // an owner session.
-
+  if (!isSupportedUser(user)) {
     try {
-      await apiRequest(
-        "/auth/logout",
-        {
-          method: "POST",
-        }
-      );
+      await apiRequest("/auth/logout", {
+        method: "POST",
+      });
     } catch {
-      // Do not create a frontend session
-      // even if server logout fails.
+      // No local session is created.
     }
 
     throw new Error(
-      "Please sign in with an owner or administrator account. Learner dashboard access is not available yet."
+      "This account does not have access to an available FirstGear portal."
     );
   }
 
-  // Confirm that the cookie and backend
-  // authentication middleware actually work.
-
-  const session =
-    await restoreAuthSession();
+  // Verify the actual authenticated server session.
+  const session = await restoreAuthSession();
 
   if (!session) {
     throw new Error(
-      "Login succeeded, but the server session could not be verified. Check the JWT and cookie configuration."
+      "Login succeeded, but the server session could not be verified."
     );
   }
 
   return session;
 }
 
-// =====================================
+// Backward compatibility for the existing login screen.
+export async function loginOwner(credentials) {
+  return loginUser(credentials);
+}
+
+// ========================================
 // LEARNER REGISTRATION
-// =====================================
+// ========================================
 
 export async function registerLearner({
   name,
@@ -237,19 +255,14 @@ export async function registerLearner({
     );
   }
 
-  const cleanName = String(
-    name || ""
-  ).trim();
+  const cleanName = String(name || "").trim();
 
-  const cleanEmail = String(
-    email || ""
-  )
+  const cleanEmail = String(email || "")
     .trim()
     .toLowerCase();
 
-  const digits = String(
-    phone || ""
-  ).replace(/\D/g, "");
+  const digits = String(phone || "")
+    .replace(/\D/g, "");
 
   const cleanPhone =
     digits.length === 12 &&
@@ -258,9 +271,7 @@ export async function registerLearner({
       : digits;
 
   if (!cleanName) {
-    throw new Error(
-      "Please enter your name."
-    );
+    throw new Error("Please enter your name.");
   }
 
   if (
@@ -273,11 +284,7 @@ export async function registerLearner({
     );
   }
 
-  if (
-    !/^[6-9]\d{9}$/.test(
-      cleanPhone
-    )
-  ) {
+  if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
     throw new Error(
       "Please enter a valid 10-digit Indian mobile number."
     );
@@ -286,53 +293,42 @@ export async function registerLearner({
   if (
     typeof password !== "string" ||
     password.length < 8 ||
-    new TextEncoder()
-      .encode(password).length > 72
+    new TextEncoder().encode(password).length > 72
   ) {
     throw new Error(
       "Password must be at least 8 characters and at most 72 bytes."
     );
   }
 
-  return apiRequest(
-    "/auth/register",
-    {
-      method: "POST",
+  return apiRequest("/auth/register", {
+    method: "POST",
 
-      body: {
-        name: cleanName,
-
-        email: cleanEmail,
-
-        phone: cleanPhone,
-
-        password,
-      },
-    }
-  );
+    body: {
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      password,
+    },
+  });
 }
 
-// =====================================
-// MOCK OWNER REGISTRATION
-// =====================================
+// ========================================
+// OWNER REGISTRATION
+// ========================================
 
-export async function registerOwner(
-  formData
-) {
+export async function registerOwner(formData) {
   if (USE_LIVE_AUTH) {
     throw new Error(
       "Owner accounts must be provisioned by the backend administrator."
     );
   }
 
-  return mockAuth.registerOwner(
-    formData
-  );
+  return mockAuth.registerOwner(formData);
 }
 
-// =====================================
+// ========================================
 // LOGOUT
-// =====================================
+// ========================================
 
 export async function logoutOwner() {
   if (!USE_LIVE_AUTH) {
@@ -340,12 +336,9 @@ export async function logoutOwner() {
   }
 
   try {
-    await apiRequest(
-      "/auth/logout",
-      {
-        method: "POST",
-      }
-    );
+    await apiRequest("/auth/logout", {
+      method: "POST",
+    });
   } catch (error) {
     if (
       error.status !== 401 &&
