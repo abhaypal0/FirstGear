@@ -28,6 +28,10 @@ import Login from "./features/auth/pages/Login.jsx";
 
 import Register from "./features/auth/pages/Register.jsx";
 
+import ForgotPassword from "./features/auth/pages/ForgotPassword.jsx";
+
+import ResetPassword from "./features/auth/pages/ResetPassword.jsx";
+
 import {
   USE_LIVE_AUTH,
   STAFF_ROLES,
@@ -67,7 +71,7 @@ import Instructors from "./features/dashboard/pages/Instructors.jsx";
 import Payments from "./features/dashboard/pages/Payments.jsx";
 
 // ========================================
-// ROLE SPECIFIC PORTALS
+// ROLE-SPECIFIC PORTALS
 // ========================================
 
 import LearnerPortal from "./features/portals/pages/LearnerPortal.jsx";
@@ -179,7 +183,8 @@ function ProtectedRoute({
     );
   }
 
-  const user = getAuthSession();
+  const user =
+    getAuthSession();
 
   if (!user) {
     return (
@@ -211,7 +216,7 @@ function ProtectedRoute({
 }
 
 // ========================================
-// PUBLIC AUTHENTICATION ROUTE
+// PUBLIC AUTH ROUTE
 // ========================================
 
 function PublicRoute({
@@ -247,11 +252,14 @@ function PublicRoute({
 // ========================================
 
 function LogoutPage() {
-  const navigate = useNavigate();
+  const navigate =
+    useNavigate();
 
-  const logoutRequest = useRef(null);
+  const logoutRequest =
+    useRef(null);
 
-  const [error, setError] = useState("");
+  const [error, setError] =
+    useState("");
 
   useEffect(() => {
     let active = true;
@@ -265,15 +273,18 @@ function LogoutPage() {
     logoutRequest.current
       .then(() => {
         if (active) {
-          navigate("/login", {
-            replace: true,
-          });
+          navigate(
+            "/login",
+            {
+              replace: true,
+            }
+          );
         }
       })
-      .catch((err) => {
+      .catch((error) => {
         if (active) {
           setError(
-            err.message ||
+            error.message ||
               "Unable to sign out."
           );
         }
@@ -324,13 +335,15 @@ function LogoutPage() {
 // ========================================
 
 export default function App() {
-  const [status, setStatus] = useState(
-    USE_LIVE_AUTH
-      ? "checking"
-      : "ready"
-  );
+  const [status, setStatus] =
+    useState(
+      USE_LIVE_AUTH
+        ? "checking"
+        : "ready"
+    );
 
-  const [error, setError] = useState("");
+  const [error, setError] =
+    useState("");
 
   const [
     requestVersion,
@@ -396,6 +409,10 @@ export default function App() {
           element={<LandingPage />}
         />
 
+        {/* ========================================
+            LOGIN / REGISTER
+        ======================================== */}
+
         <Route
           path="/login"
           element={
@@ -413,6 +430,24 @@ export default function App() {
             </PublicRoute>
           }
         />
+
+        {/* ========================================
+            PASSWORD RECOVERY
+        ======================================== */}
+
+        <Route
+          path="/forgot-password"
+          element={<ForgotPassword />}
+        />
+
+        <Route
+          path="/reset-password"
+          element={<ResetPassword />}
+        />
+
+        {/* ========================================
+            LOGOUT
+        ======================================== */}
 
         <Route
           path="/logout"
@@ -562,9 +597,7 @@ export default function App() {
         >
           <Route
             path="/notifications"
-            element={
-              <NotificationCentre />
-            }
+            element={<NotificationCentre />}
           />
         </Route>
 
@@ -586,9 +619,7 @@ export default function App() {
         >
           <Route
             path="/assessments"
-            element={
-              <SkillAssessments />
-            }
+            element={<SkillAssessments />}
           />
         </Route>
 
@@ -610,9 +641,7 @@ export default function App() {
         >
           <Route
             path="/rescheduling"
-            element={
-              <LessonRescheduling />
-            }
+            element={<LessonRescheduling />}
           />
         </Route>
 

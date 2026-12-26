@@ -80,7 +80,7 @@ function GoogleIcon() {
 }
 
 // ========================================
-// GOOGLE AUTHENTICATION PANEL
+// GOOGLE AUTHENTICATION
 // ========================================
 
 function GoogleAuthPanel({
@@ -98,10 +98,8 @@ function GoogleAuthPanel({
     setAwaitingGoogle,
   ] = useState(false);
 
-  const [
-    checking,
-    setChecking,
-  ] = useState(false);
+  const [checking, setChecking] =
+    useState(false);
 
   if (!GOOGLE_AUTH_ENABLED) {
     return null;
@@ -178,16 +176,12 @@ function GoogleAuthPanel({
         whileHover={
           reducedMotion
             ? undefined
-            : {
-                y: -2,
-              }
+            : { y: -2 }
         }
         whileTap={
           reducedMotion
             ? undefined
-            : {
-                scale: 0.98,
-              }
+            : { scale: 0.98 }
         }
         transition={{
           duration: 0.16,
@@ -236,23 +230,15 @@ function GoogleAuthPanel({
             </p>
 
             <p className="mt-2 text-xs leading-5 text-[#6B7280]">
-              Finish signing in through the Google
-              tab, return here and verify your
-              FirstGear session. If no tab opened,
-              allow pop-ups and try again.
+              Finish signing in through the
+              Google tab, return here and verify
+              your FirstGear session.
             </p>
 
-            <motion.button
+            <button
               type="button"
               disabled={checking || disabled}
               onClick={verifyGoogleSession}
-              whileTap={
-                reducedMotion
-                  ? undefined
-                  : {
-                      scale: 0.98,
-                    }
-              }
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-[#16181D] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#30343B] disabled:opacity-50"
             >
               {checking ? (
@@ -267,7 +253,7 @@ function GoogleAuthPanel({
               {checking
                 ? "Verifying session..."
                 : "Continue after Google sign-in"}
-            </motion.button>
+            </button>
 
             <button
               type="button"
@@ -275,7 +261,7 @@ function GoogleAuthPanel({
               onClick={() =>
                 setAwaitingGoogle(false)
               }
-              className="mt-3 w-full text-center text-xs font-medium text-[#6B7280] hover:text-[#16181D]"
+              className="mt-3 w-full text-center text-xs font-medium text-[#6B7280]"
             >
               Cancel
             </button>
@@ -285,9 +271,9 @@ function GoogleAuthPanel({
 
       {isRegister && (
         <p className="text-center text-xs leading-5 text-[#6B7280]">
-          Google sign-in is available for existing
-          verified accounts. New learners must
-          register using the form below.
+          Google sign-in is available for
+          existing verified accounts.
+          New learners must register first.
         </p>
       )}
 
@@ -307,7 +293,7 @@ function GoogleAuthPanel({
 }
 
 // ========================================
-// MAIN AUTHENTICATION SCREEN
+// MAIN SCREEN
 // ========================================
 
 export default function LiveAuthScreen({
@@ -361,6 +347,10 @@ export default function LiveAuthScreen({
       }
     );
   }
+
+  // ========================================
+  // EMAIL/PASSWORD AUTHENTICATION
+  // ========================================
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -447,7 +437,7 @@ export default function LiveAuthScreen({
 
         <div className="flex flex-1 items-center justify-center py-8">
           <div className="w-full max-w-[430px]">
-            {/* HEADING */}
+            {/* HEADER */}
 
             <motion.div
               initial={
@@ -507,7 +497,7 @@ export default function LiveAuthScreen({
               isRegister={isRegister}
             />
 
-            {/* GOOGLE LOGIN */}
+            {/* GOOGLE OAUTH */}
 
             {!success && (
               <GoogleAuthPanel
@@ -560,8 +550,8 @@ export default function LiveAuthScreen({
 
                 <p className="mt-3 text-xs leading-5 text-[#6B7280]">
                   After verifying your email,
-                  you can sign in using your
-                  password or your Google account.
+                  sign in using your password
+                  or Google account.
                 </p>
 
                 <Link
@@ -579,7 +569,7 @@ export default function LiveAuthScreen({
                 aria-busy={submitting}
                 className="mt-6 space-y-4"
               >
-                {/* NAME AND PHONE */}
+                {/* REGISTRATION FIELDS */}
 
                 {isRegister && (
                   <>
@@ -626,11 +616,7 @@ export default function LiveAuthScreen({
                       : "username"
                   }
                   disabled={submitting}
-                  index={
-                    isRegister
-                      ? 2
-                      : 0
-                  }
+                  index={isRegister ? 2 : 0}
                 />
 
                 {/* PASSWORD */}
@@ -654,14 +640,40 @@ export default function LiveAuthScreen({
                       : undefined
                   }
                   disabled={submitting}
-                  index={
-                    isRegister
-                      ? 3
-                      : 1
-                  }
+                  index={isRegister ? 3 : 1}
                 />
 
-                {/* PASSWORD STRENGTH */}
+                {/* NEW: FORGOT PASSWORD LINK */}
+
+                {!isRegister && (
+                  <motion.div
+                    initial={
+                      reducedMotion
+                        ? false
+                        : {
+                            opacity: 0,
+                            x: 5,
+                          }
+                    }
+                    animate={{
+                      opacity: 1,
+                      x: 0,
+                    }}
+                    transition={{
+                      duration: 0.18,
+                    }}
+                    className="flex justify-end"
+                  >
+                    <Link
+                      to="/forgot-password"
+                      className="text-xs font-semibold text-[#16181D] underline decoration-[#FFB800] underline-offset-4 transition hover:text-[#946800]"
+                    >
+                      Forgot password?
+                    </Link>
+                  </motion.div>
+                )}
+
+                {/* PASSWORD REQUIREMENTS */}
 
                 {isRegister && (
                   <>
@@ -678,9 +690,7 @@ export default function LiveAuthScreen({
                           }}
                           transition={{
                             duration:
-                              reducedMotion
-                                ? 0
-                                : 0.2,
+                              reducedMotion ? 0 : 0.2,
                           }}
                           className={`h-full rounded-full ${
                             fields.password.length >= 8
@@ -747,25 +757,15 @@ export default function LiveAuthScreen({
                   )}
                 </AnimatePresence>
 
-                {/* SUBMIT */}
+                {/* SUBMIT BUTTON */}
 
                 <motion.button
                   type="submit"
                   disabled={submitting}
-                  whileHover={
-                    reducedMotion ||
-                    submitting
-                      ? undefined
-                      : {
-                          y: -1,
-                        }
-                  }
                   whileTap={
                     reducedMotion
                       ? undefined
-                      : {
-                          scale: 0.98,
-                        }
+                      : { scale: 0.98 }
                   }
                   transition={{
                     duration: 0.15,
@@ -796,7 +796,7 @@ export default function LiveAuthScreen({
               </form>
             )}
 
-            {/* ACCOUNT INFORMATION */}
+            {/* INFORMATION */}
 
             {!success && (
               <>
@@ -842,11 +842,7 @@ export default function LiveAuthScreen({
         <footer className="flex items-center justify-between border-t border-[#E5E7EB] pt-5 text-xs text-[#6B7280]">
           <span>FirstGear</span>
 
-          <span className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-[#1FA971]" />
-
-            API authentication
-          </span>
+          <span>API authentication</span>
         </footer>
       </section>
     </main>
