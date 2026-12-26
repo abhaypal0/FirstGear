@@ -3,7 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import { config } from "./config/config.js";
 import helmet from "helmet";
-import { errorHandler, notFound } from "./middleware/error.middleware.js";
+import { errorHandler, notFound } from "./middlewares/error.middleware.js";
 import courseRoutes from "./routes/course.routes.js";
 import leadRoutes from "./routes/lead.routes.js";
 import router from "./routes/auth.routes.js";

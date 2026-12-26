@@ -2,7 +2,7 @@ import userModel from "../models/user.model.js";
 import bcrypt from "bcryptjs";
 import validator from "validator";
 import { sendEmail } from "../services/email.js";
-import { redis } from "../config/redis.js";
+import { redis } from "../database/cache.js";
 import { config } from "../config/config.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import jwt from "jsonwebtoken";

@@ -1,4 +1,3 @@
-
 import express from "express";
 
 import {
@@ -11,7 +10,7 @@ import {
 } from "../controllers/course.controller.js";
 
 import {
-  isAuthenticated,
+  authUser,
   authorizeRoles,
 } from "../middlewares/auth.middleware.js";
 
@@ -25,28 +24,28 @@ router.get("/", getAllCourses);
 
 router.get(
   "/admin/all",
-  isAuthenticated,
+  authUser,
   authorizeRoles("owner", "admin"),
   getAdminCourses
 );
 
 router.post(
   "/",
-  isAuthenticated,
+  authUser,
   authorizeRoles("owner", "admin"),
   createCourse
 );
 
 router.patch(
   "/:id/status",
-  isAuthenticated,
+  authUser,
   authorizeRoles("owner", "admin"),
   updateCourseStatus
 );
 
 router.patch(
   "/:id",
-  isAuthenticated,
+  authUser,
   authorizeRoles("owner", "admin"),
   updateCourse
 );

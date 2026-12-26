@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 import validator from "validator";
 import leadModel from "../models/lead.model.js";

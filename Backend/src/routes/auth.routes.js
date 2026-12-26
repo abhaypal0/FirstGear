@@ -1,8 +1,8 @@
 import express from "express";
-import passport from "../service/passport.js";
+import passport from "../services/passport.js";
 
-import { limiter } from "../middleware/rate.limiter.js";
-import { authUser } from "../middleware/auth.middleware.js";
+import { limiter } from "../middlewares/rate.limiter.js";
+import { authUser } from "../middlewares/auth.middleware.js";
 
 import {
   register,
@@ -11,10 +11,8 @@ import {
   googleLogin,
   googleFailure,
   getme,
-  logout,
-  getme,
   logout
-} from "../controller/auth.controller.js";
+} from "../controllers/auth.controller.js";
 
 const router = express.Router();
 

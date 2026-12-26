@@ -1,4 +1,3 @@
-
 import express from "express";
 
 import {
@@ -14,13 +13,13 @@ import {
 } from "../controllers/enrollment.controller.js";
 
 import {
-  isAuthenticated,
+  authUser,
   authorizeRoles,
 } from "../middlewares/auth.middleware.js";
 
 const router = express.Router();
 
-router.use(isAuthenticated);
+router.use(authUser);
 
 const staffOnly = authorizeRoles("owner", "admin");
 

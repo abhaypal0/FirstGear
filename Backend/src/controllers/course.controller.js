@@ -1,4 +1,3 @@
-
 import courseModel from "../models/course.model.js";
 import mongoose from "mongoose";
 

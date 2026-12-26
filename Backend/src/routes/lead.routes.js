@@ -1,4 +1,3 @@
-
 import express from "express";
 
 import {
@@ -14,7 +13,7 @@ import {
 } from "../controllers/lead.controller.js";
 
 import {
-  isAuthenticated,
+  authUser,
   authorizeRoles,
 } from "../middlewares/auth.middleware.js";
 
@@ -23,7 +22,7 @@ const router = express.Router();
 // All CRM routes are protected
 
 router.use(
-  isAuthenticated,
+  authUser,
   authorizeRoles("owner", "admin")
 );
 

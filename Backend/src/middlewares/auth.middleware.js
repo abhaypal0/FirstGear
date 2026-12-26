@@ -1,6 +1,6 @@
 import jwt from "jsonwebtoken";
 import { config } from "../config/config.js";
-import { redis } from "../config/redis.js";
+import { redis } from "../database/cache.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
@@ -26,3 +26,17 @@ export const authUser = asyncHandler(async (req, res, next) => {
 
   next();
 });
+
+export const authorizeRoles = (...roles) => {
+  return (req, res, next) => {
+    if (!req.user) {
+      return next(new ApiError(401, "Unauthorized access"));
+    }
+
+    if (!roles.includes(req.user.role)) {
+      return next(new ApiError(403, "Access denied"));
+    }
+
+    next();
+  };
+};
