@@ -3,10 +3,10 @@ import { config } from "../config/config.js";
 
 const connectDB = async () => {
   try {
-    const connect = await mongoose.connect(config.MONGOOSE_URL);
+    await mongoose.connect(config.MONGOOSE_URL);
     console.log("database connected");
   } catch (error) {
-    console.log("error to connect database");
+    console.log("error to connect database")
   }
 };
 
