@@ -122,7 +122,7 @@ app.use("/api/progress", progressRoutes);
 
 app.use("/api/rto", rtoRoutes);
 
-// ================= PAYROLL ROUTES =================
+// ================= INSTRUCTOR PAYROLL SYSTEM =================
 
 app.use("/api/payroll", payrollRoutes);
 

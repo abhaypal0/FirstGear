@@ -2,7 +2,7 @@ import express from "express";
 
 import {
   authUser,
-  authorizeRole,
+  authorizeRoles,
 } from "../middlewares/auth.middleware.js";
 
 import {
@@ -36,11 +36,11 @@ router.use(authUser);
 
 // ================= ROLE AUTHORIZATION =================
 
-const staffOnly = authorizeRole("owner", "admin");
+const staffOnly = authorizeRoles("owner", "admin");
 
-const instructorOnly = authorizeRole("instructor");
+const instructorOnly = authorizeRoles("instructor");
 
-const payrollAccess = authorizeRole("owner", "admin", "instructor");
+const payrollAccess = authorizeRoles("owner", "admin", "instructor");
 
 // ================= PAYROLL OPTIONS =================
 
