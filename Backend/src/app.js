@@ -12,7 +12,7 @@ import instructorRoutes from "./routes/instructor.routes.js";
 import vehicleRoutes from "./routes/vehicle.routes.js";
 import lessonRoutes from "./routes/lesson.routes.js";
 import slotRoutes from "./routes/slot.routes.js";
-
+import schedulingRoutes from "./routes/scheduling.routes.js";
 const app = express();
 
 app.use(express.json());
@@ -43,7 +43,7 @@ app.use("/api/instructors", instructorRoutes);
 app.use("/api/vehicles", vehicleRoutes);
 app.use("/api/lessons", lessonRoutes);
 app.use("/api/slots", slotRoutes);
-
+app.use("/api/scheduling", schedulingRoutes);
 // Error middlewares (always at the end)
 app.use(notFound);
 app.use(errorHandler);
