@@ -1,1 +1,80 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap");
+
 @import "tailwindcss";
+
+@theme {
+  --color-charcoal: #16181d;
+  --color-amber-signal: #ffb800;
+  --color-success: #1fa971;
+  --color-warning: #e5484d;
+  --color-surface: #f5f6f8;
+  --color-border: #e5e7eb;
+  --color-muted: #6b7280;
+
+  --font-sans: "Inter", sans-serif;
+  --font-heading: "Sora", sans-serif;
+
+  --shadow-card: 0 2px 12px rgba(22, 24, 29, 0.05);
+}
+
+@layer base {
+  :root {
+    font-family: var(--font-sans);
+    color: var(--color-charcoal);
+    background-color: var(--color-surface);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-amber-signal);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: var(--color-amber-signal);
+    color: var(--color-charcoal);
+  }
+}
