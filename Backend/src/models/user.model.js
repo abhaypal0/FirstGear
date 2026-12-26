@@ -52,6 +52,12 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
+    googleId: {
+      type: String,
+      default: undefined,
+      trim: true,
+    },
+
     lastLogin: {
       type: Date,
       default: null,
@@ -77,6 +83,14 @@ const userSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+  },
+);
+
+userSchema.index(
+  { googleId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { googleId: { $type: "string" } },
   },
 );
 

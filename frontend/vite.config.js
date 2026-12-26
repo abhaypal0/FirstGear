@@ -15,11 +15,11 @@ export default defineConfig({
 
     proxy: {
       "/api": {
-        target: "https://firstgear-backend.onrender.com",
+        target:
+          process.env.VITE_API_PROXY_TARGET ||
+          "http://localhost:5000",
 
         changeOrigin: true,
-
-        secure: true,
 
         cookieDomainRewrite: "",
       },

@@ -7,6 +7,7 @@ import connectDB from "./src/database/database.js";
 
 // ================= MODEL IMPORTS =================
 
+import userModel from "./src/models/user.model.js";
 import slotLockModel from "./src/models/slotLock.model.js";
 import disruptionModel from "./src/models/disruption.model.js";
 import notificationModel from "./src/models/notification.model.js";
@@ -36,6 +37,8 @@ let isShuttingDown = false;
 
 const initializeIndexes = async () => {
   console.log("Initializing database indexes...");
+
+  await userModel.createIndexes();
 
   await slotLockModel.createIndexes();
 

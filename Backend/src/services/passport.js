@@ -1,66 +1,105 @@
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import userModel from "../models/user.model.js";
+import { config } from "../config/config.js";
 
 passport.use(
   new GoogleStrategy(
     {
-      clientID: process.env.GOOGLE_CLIENT_ID,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-      callbackURL: process.env.GOOGLE_CALLBACK_URL || "http://localhost:5000/api/auth/google/callback",
+      clientID: config.GOOGLE_CLIENT_ID,
+      clientSecret: config.GOOGLE_CLIENT_SECRET,
+      callbackURL: config.GOOGLE_CALLBACK_URL,
+      // State validation is handled explicitly via Redis single-use state tokens
+      // in auth.routes.js so the flow stays stateless without express-session.
+      state: false,
     },
 
     async (accessToken, refreshToken, profile, done) => {
       try {
-        // Get Google email
-        const email = profile.emails?.[0]?.value;
+        const googleId = profile?.id;
+        const email = profile?.emails?.[0]?.value?.trim().toLowerCase();
 
-        if (!email) {
-          return done(null, false);
+        if (!googleId || !email) {
+          return done(null, false, { reason: "google_profile_incomplete" });
         }
 
-        // Check Google email verification
         const isGoogleEmailVerified =
           profile._json?.email_verified === true;
 
         if (!isGoogleEmailVerified) {
-          return done(null, false);
+          return done(null, false, { reason: "google_email_unverified" });
         }
 
-        // Find existing registered user
-        const user = await userModel.findOne({
-          email: email.toLowerCase(),
-        });
+        // First check if this Google ID is already linked to a user.
+        let user = await userModel
+          .findOne({ googleId })
+          .select("+tokenVersion");
 
-        // User must register first
+        if (user) {
+          if (!user.verified) {
+            return done(null, false, { reason: "email_unverified" });
+          }
+
+          if (user.status !== "active") {
+            return done(null, false, { reason: "account_inactive" });
+          }
+
+          return done(null, user);
+        }
+
+        // Otherwise require an existing registered, verified, active account.
+        user = await userModel
+          .findOne({ email })
+          .select("+tokenVersion");
+
         if (!user) {
-          return done(null, false);
+          return done(null, false, { reason: "account_not_registered" });
         }
 
-        // User must verify email first
         if (!user.verified) {
-          return done(null, false);
+          return done(null, false, { reason: "email_unverified" });
         }
 
-        // Check existing Google ID
-        if (user.googleId && user.googleId !== profile.id) {
-          return done(null, false);
+        if (user.status !== "active") {
+          return done(null, false, { reason: "account_inactive" });
         }
 
-        // Link Google account to existing user
+        if (user.googleId && user.googleId !== googleId) {
+          return done(null, false, { reason: "google_account_mismatch" });
+        }
+
+        // Atomically link googleId only if not already linked to another ID.
         if (!user.googleId) {
-          user.googleId = profile.id;
-          await user.save();
+          const linked = await userModel
+            .findOneAndUpdate(
+              {
+                _id: user._id,
+                $or: [{ googleId: { $exists: false } }, { googleId: null }, { googleId }],
+                verified: true,
+                status: "active",
+              },
+              { $set: { googleId } },
+              { new: true },
+            )
+            .select("+tokenVersion");
+
+          if (!linked) {
+            return done(null, false, { reason: "google_link_conflict" });
+          }
+
+          return done(null, linked);
         }
 
-        // Login successful
         return done(null, user);
-
       } catch (error) {
+        if (error?.code === 11000) {
+          return done(null, false, { reason: "google_already_linked" });
+        }
+
         return done(error, null);
       }
-    }
-  )
+    },
+  ),
 );
 
 export default passport;

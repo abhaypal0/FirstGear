@@ -26,9 +26,11 @@ export const SUPPORTED_ROLES = [
   "instructor",
 ];
 
-const GOOGLE_AUTH_URL =
-  import.meta.env.VITE_GOOGLE_AUTH_URL ||
-  "https://firstgear-backend.onrender.com/api/auth/google";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || "/api"
+).replace(/\/+$/, "");
+
+const GOOGLE_AUTH_URL = `${API_BASE_URL}/auth/google`;
 
 let currentUser = null;
 

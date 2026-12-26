@@ -5,6 +5,19 @@ import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import userModel from "../models/user.model.js";
 
+const withRedisTimeout = (promise, ms = 3000) => {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("Redis operation timed out"));
+    }, ms);
+  });
+
+  return Promise.race([promise, timeout]).finally(() => {
+    clearTimeout(timer);
+  });
+};
+
 export const authUser = asyncHandler(async (req, res, next) => {
   const token =
     req.cookies?.accessToken ||
@@ -24,7 +37,17 @@ export const authUser = asyncHandler(async (req, res, next) => {
     throw new ApiError(401, "Invalid or expired token");
   }
 
-  const isBlacklisted = await redis.get(`blacklist:${token}`);
+  if (decoded.purpose !== "authentication" || !decoded.id) {
+    throw new ApiError(401, "Invalid authentication token");
+  }
+
+  let isBlacklisted;
+  try {
+    isBlacklisted = await withRedisTimeout(redis.get(`blacklist:${token}`));
+  } catch (error) {
+    console.error("Redis blacklist check failed:", error.message);
+    throw new ApiError(503, "Session verification service temporarily unavailable");
+  }
 
   if (isBlacklisted) {
     throw new ApiError(401, "Token has been revoked");
@@ -32,7 +55,7 @@ export const authUser = asyncHandler(async (req, res, next) => {
 
   const user = await userModel
     .findById(decoded.id)
-    .select("_id role status verified");
+    .select("_id role status verified tokenVersion");
 
   if (!user) {
     throw new ApiError(401, "User not found");
@@ -44,6 +67,12 @@ export const authUser = asyncHandler(async (req, res, next) => {
 
   if (!user.verified) {
     throw new ApiError(403, "Email verification required");
+  }
+
+  const tokenVersion = decoded.version ?? 0;
+  const currentVersion = user.tokenVersion ?? 0;
+  if (tokenVersion !== currentVersion) {
+    throw new ApiError(401, "Session has been invalidated. Please log in again.");
   }
 
   req.user = {

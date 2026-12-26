@@ -9,13 +9,105 @@ import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
 import { ApiError } from "../utils/ApiError.js";
 
-// ================= COOKIE OPTIONS =================
+// ================= AUTH TOKEN & COOKIE HELPERS =================
 
-const authCookieOptions = {
+const parseExpiryToMs = (value) => {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value * 1000;
+  }
+
+  const match = /^(\d+)\s*(ms|s|m|min|h|d)?$/i.exec(String(value || "").trim());
+  if (!match) {
+    return 24 * 60 * 60 * 1000; // default 1d
+  }
+
+  const amount = Number(match[1]);
+  const unit = (match[2] || "s").toLowerCase();
+
+  switch (unit) {
+    case "ms":
+      return amount;
+    case "s":
+      return amount * 1000;
+    case "m":
+    case "min":
+      return amount * 60 * 1000;
+    case "h":
+      return amount * 60 * 60 * 1000;
+    case "d":
+      return amount * 24 * 60 * 60 * 1000;
+    default:
+      return 24 * 60 * 60 * 1000;
+  }
+};
+
+export const getAuthCookieOptions = () => ({
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
+  secure: config.NODE_ENV === "production",
   sameSite: "lax",
   path: "/",
+  maxAge: parseExpiryToMs(config.JWT_EXPIRES_IN),
+});
+
+export const getClearAuthCookieOptions = () => ({
+  httpOnly: true,
+  secure: config.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/",
+});
+
+export const generateAuthToken = (user) => {
+  return jwt.sign(
+    {
+      id: user._id.toString(),
+      purpose: "authentication",
+      version: user.tokenVersion ?? 0,
+    },
+    config.JWT_SECRET,
+    {
+      expiresIn: config.JWT_EXPIRES_IN,
+      algorithm: "HS256",
+    },
+  );
+};
+
+const OAUTH_STATE_TTL_SECONDS = 300; // 5 minutes
+
+export const createOAuthState = async () => {
+  const state = crypto.randomBytes(32).toString("hex");
+  await redis.set(`oauth:state:${state}`, "1", "EX", OAUTH_STATE_TTL_SECONDS);
+  return state;
+};
+
+export const consumeOAuthState = async (state) => {
+  if (typeof state !== "string" || !/^[a-f0-9]{64}$/.test(state)) {
+    return false;
+  }
+
+  const deleted = await redis.del(`oauth:state:${state}`);
+  return deleted === 1;
+};
+
+const redirectOAuthError = (res, reason = "google_auth_failed") => {
+  const safeReasons = new Set([
+    "google_auth_failed",
+    "google_cancelled",
+    "invalid_oauth_state",
+    "google_profile_incomplete",
+    "google_email_unverified",
+    "account_not_registered",
+    "email_unverified",
+    "account_inactive",
+    "google_account_mismatch",
+    "google_link_conflict",
+    "google_already_linked",
+    "oauth_service_unavailable",
+  ]);
+
+  const code = safeReasons.has(reason) ? reason : "google_auth_failed";
+  const url = new URL("/login", config.CLIENT_URL);
+  url.searchParams.set("oauth_error", code);
+  return res.redirect(url.toString());
 };
 
 // ================= REGISTER =================
@@ -302,32 +394,14 @@ export const login = async (req, res) => {
     }
 
     // Generate authentication token
-
-    const token = jwt.sign(
-      {
-        id: user._id.toString(),
-        purpose: "authentication",
-        version: user.tokenVersion ?? 0,
-      },
-      secret,
-      {
-        expiresIn: "15min",
-        algorithm: "HS256",
-      },
-    );
+    const token = generateAuthToken(user);
 
     // Update last login
-
     user.lastLogin = new Date();
-
     await user.save();
 
     // Set authentication cookie
-
-    res.cookie("accessToken", token, {
-      ...authCookieOptions,
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie("accessToken", token, getAuthCookieOptions());
 
     return res.status(200).json({
       message: "Login successful",
@@ -414,12 +488,7 @@ export const logout = asyncHandler(async (req, res) => {
 
   return res
     .status(200)
-    .clearCookie("accessToken", {
-      httpOnly: true,
-      secure: config.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-    })
+    .clearCookie("accessToken", getClearAuthCookieOptions())
     .json({
       success: true,
       message: "Logged out successfully",
@@ -432,27 +501,26 @@ export const googleLogin = asyncHandler(async (req, res) => {
   const user = req.user;
 
   if (!user) {
-    throw new ApiError(401, "Google Authentication Failed");
+    return redirectOAuthError(res, "google_auth_failed");
   }
 
-  const token = jwt.sign({ id: user._id }, config.JWT_SECRET, {
-    expiresIn: config.JWT_EXPIRES_IN,
-  });
+  const token = generateAuthToken(user);
 
-  res.cookie("accessToken", token, {
-    httpOnly: true,
-    secure: config.NODE_ENV === "production",
-    sameSite: config.NODE_ENV === "production" ? "none" : "lax",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  });
+  user.lastLogin = new Date();
+  await user.save();
 
-  return res.redirect(`${config.CLIENT_URL}/login`);
+  res.cookie("accessToken", token, getAuthCookieOptions());
+
+  const url = new URL("/login", config.CLIENT_URL);
+  url.searchParams.set("oauth", "success");
+  return res.redirect(url.toString());
 });
 
 // ================= GOOGLE FAILURE CONTROLLER =================
 
-export const googleFailure = (req, res, next) => {
-  next(new ApiError(401, "Google Authentication Failed"));
+export const googleFailure = (req, res) => {
+  const reason = typeof req.query?.reason === "string" ? req.query.reason : "google_auth_failed";
+  return redirectOAuthError(res, reason);
 };
 
 // ================= FORGOT PASSWORD =================
@@ -495,8 +563,8 @@ export const forgotPassword = asyncHandler(async (req, res) => {
       },
       {
         $set: {
-          resetPasswordToken: hashedToken,
-          resetPasswordExpire: new Date(Date.now() + 15 * 60 * 1000),
+          resetPasswordTokenHash: hashedToken,
+          resetPasswordExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
         },
       },
       {
@@ -560,12 +628,12 @@ export const forgotPassword = asyncHandler(async (req, res) => {
     await userModel.updateOne(
       {
         _id: user._id,
-        resetPasswordToken: hashedToken,
+        resetPasswordTokenHash: hashedToken,
       },
       {
         $unset: {
-          resetPasswordToken: 1,
-          resetPasswordExpire: 1,
+          resetPasswordTokenHash: 1,
+          resetPasswordExpiresAt: 1,
         },
       },
     );
@@ -614,9 +682,9 @@ export const resetPassword = asyncHandler(async (req, res) => {
 
   const user = await userModel
     .findOne({
-      resetPasswordToken: hashedToken,
+      resetPasswordTokenHash: hashedToken,
 
-      resetPasswordExpire: {
+      resetPasswordExpiresAt: {
         $gt: new Date(),
       },
 
@@ -639,9 +707,9 @@ export const resetPassword = asyncHandler(async (req, res) => {
     {
       _id: user._id,
 
-      resetPasswordToken: hashedToken,
+      resetPasswordTokenHash: hashedToken,
 
-      resetPasswordExpire: {
+      resetPasswordExpiresAt: {
         $gt: new Date(),
       },
 
@@ -654,8 +722,8 @@ export const resetPassword = asyncHandler(async (req, res) => {
       },
 
       $unset: {
-        resetPasswordToken: 1,
-        resetPasswordExpire: 1,
+        resetPasswordTokenHash: 1,
+        resetPasswordExpiresAt: 1,
       },
 
       $inc: {
