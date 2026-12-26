@@ -446,15 +446,7 @@ export const googleLogin = asyncHandler(async (req, res) => {
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 
-  return res.status(200).json({
-    message: "Google Login Successful",
-    success: true,
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-    },
-  });
+  return res.redirect(`${config.CLIENT_URL}/login`);
 });
 
 // ================= GOOGLE FAILURE CONTROLLER =================
