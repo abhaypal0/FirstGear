@@ -27,6 +27,7 @@ import challanRoutes from "./routes/challan.routes.js";
 import progressRoutes from "./routes/progress.routes.js";
 import rtoRoutes from "./routes/rto.routes.js";
 import payrollRoutes from "./routes/payroll.routes.js";
+import simulatorRoutes from "./routes/simulator.routes.js";
 
 // ================= INITIALIZE EXPRESS =================
 
@@ -125,6 +126,10 @@ app.use("/api/rto", rtoRoutes);
 // ================= INSTRUCTOR PAYROLL SYSTEM =================
 
 app.use("/api/payroll", payrollRoutes);
+
+// ================= SIMULATOR ROUTES =================
+
+app.use("/api/simulators", simulatorRoutes);
 
 // ================= ERROR HANDLING =================
 
