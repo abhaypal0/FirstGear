@@ -12,20 +12,14 @@ import {
   Outlet,
   Link,
   useNavigate,
+  useLocation,
 } from "react-router-dom";
 
-// =====================================
 // PUBLIC PAGE
-// =====================================
-
 import LandingPage from "./features/landing/pages/LandingPage.jsx";
 
-// =====================================
 // AUTHENTICATION
-// =====================================
-
 import Login from "./features/auth/pages/Login.jsx";
-
 import Register from "./features/auth/pages/Register.jsx";
 
 import {
@@ -35,45 +29,30 @@ import {
   logoutOwner,
 } from "./features/auth/services/api.js";
 
-// =====================================
 // APPLICATION LAYOUT
-// =====================================
-
 import AppLayout from "./features/auth/components/layout/AppLayout.jsx";
 
-// =====================================
 // DASHBOARD PAGES
-// =====================================
-
 import OwnerDashboard from "./features/dashboard/pages/OwnerDashboard.jsx";
-
+import Courses from "./features/dashboard/pages/Courses.jsx";
+import Enquiries from "./features/dashboard/pages/Enquiries.jsx";
 import Timetable from "./features/dashboard/pages/Timetable.jsx";
-
 import Learners from "./features/dashboard/pages/Learners.jsx";
-
 import LicenceTracker from "./features/dashboard/pages/LicenceTracker.jsx";
-
 import Vehicles from "./features/dashboard/pages/Vehicles.jsx";
-
 import Payments from "./features/dashboard/pages/Payments.jsx";
 
 // =====================================
-// SESSION LOADING / ERROR SCREEN
+// SESSION STATUS
 // =====================================
 
-function SessionStatus({
-  status,
-  error,
-  onRetry,
-}) {
+function SessionStatus({ status, error, onRetry }) {
   return (
     <div className="grid min-h-dvh place-items-center bg-[#F8F9FB] px-5 text-[#16181D]">
-
       <div className="w-full max-w-md rounded-3xl border border-[#E5E7EB] bg-white p-8 text-center shadow-sm">
 
         {status === "checking" ? (
           <>
-
             <div
               aria-hidden="true"
               className="mx-auto h-10 w-10 rounded-full border-4 border-[#E5E7EB] border-t-[#FFB800] motion-safe:animate-spin"
@@ -83,19 +62,15 @@ function SessionStatus({
               role="status"
               className="mt-5 font-heading text-xl font-bold"
             >
-
               Verifying your session
-
             </h1>
 
             <p className="mt-2 text-sm text-[#6B7280]">
               Connecting to FirstGear...
             </p>
-
           </>
         ) : (
           <>
-
             <h1 className="font-heading text-xl font-bold">
               Unable to verify session
             </h1>
@@ -121,12 +96,10 @@ function SessionStatus({
             >
               Return to homepage
             </Link>
-
           </>
         )}
 
       </div>
-
     </div>
   );
 }
@@ -135,11 +108,7 @@ function SessionStatus({
 // PROTECTED ROUTE
 // =====================================
 
-function ProtectedRoute({
-  status,
-  error,
-  onRetry,
-}) {
+function ProtectedRoute({ status, error, onRetry }) {
   if (status !== "ready") {
     return (
       <SessionStatus
@@ -151,12 +120,7 @@ function ProtectedRoute({
   }
 
   if (!isAuthenticated()) {
-    return (
-      <Navigate
-        to="/login"
-        replace
-      />
-    );
+    return <Navigate to="/login" replace />;
   }
 
   return <Outlet />;
@@ -183,26 +147,29 @@ function PublicRoute({
   }
 
   if (isAuthenticated()) {
-    return (
-      <Navigate
-        to="/dashboard"
-        replace
-      />
-    );
+    return <Navigate to="/dashboard" replace />;
   }
 
   return children;
 }
 
 // =====================================
-// TEMPORARY DATA MODE NOTICE
+// DATA MODE INFORMATION
 // =====================================
 
 function DashboardDataNotice() {
+  const { pathname } = useLocation();
+
+  const liveModules = [
+    "/courses",
+    "/enquiries",
+  ];
+
+  const isLiveModule = liveModules.includes(pathname);
+
   return (
     <>
-
-      {USE_LIVE_AUTH && (
+      {USE_LIVE_AUTH && !isLiveModule && (
         <div className="mb-5 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-xs leading-5 text-[#6B7280]">
 
           <strong className="text-[#16181D]">
@@ -211,14 +178,13 @@ function DashboardDataNotice() {
 
           {" "}
 
-          Dashboard records are still demo
-          data until their APIs are integrated.
+          Courses, enquiries and admissions use the live backend.
+          This module currently uses demo data.
 
         </div>
       )}
 
       <Outlet />
-
     </>
   );
 }
@@ -232,23 +198,17 @@ function LogoutPage() {
 
   const logoutRequest = useRef(null);
 
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
 
-    // Reuse the same request during
-    // React StrictMode effect re-runs.
-
     if (!logoutRequest.current) {
-      logoutRequest.current =
-        logoutOwner();
+      logoutRequest.current = Promise.resolve()
+        .then(() => logoutOwner());
     }
 
-    Promise.resolve(
-      logoutRequest.current
-    )
+    logoutRequest.current
       .then(() => {
         if (active) {
           navigate("/login", {
@@ -256,11 +216,10 @@ function LogoutPage() {
           });
         }
       })
-      .catch((error) => {
+      .catch((err) => {
         if (active) {
           setError(
-            error.message ||
-              "Unable to sign out."
+            err.message || "Unable to sign out."
           );
         }
       });
@@ -272,12 +231,10 @@ function LogoutPage() {
 
   return (
     <div className="grid min-h-dvh place-items-center bg-[#F8F9FB] px-5">
-
       <div className="w-full max-w-sm rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center">
 
         {error ? (
           <>
-
             <p
               role="alert"
               className="text-sm text-[#E5484D]"
@@ -287,14 +244,11 @@ function LogoutPage() {
 
             <button
               type="button"
-              onClick={() =>
-                window.location.reload()
-              }
+              onClick={() => window.location.reload()}
               className="mt-4 rounded-xl bg-[#FFB800] px-5 py-3 text-sm font-semibold text-[#16181D]"
             >
               Retry logout
             </button>
-
           </>
         ) : (
           <p
@@ -306,7 +260,6 @@ function LogoutPage() {
         )}
 
       </div>
-
     </div>
   );
 }
@@ -316,30 +269,18 @@ function LogoutPage() {
 // =====================================
 
 export default function App() {
-  const [status, setStatus] =
-    useState(
-      USE_LIVE_AUTH
-        ? "checking"
-        : "ready"
-    );
+  const [status, setStatus] = useState(
+    USE_LIVE_AUTH ? "checking" : "ready"
+  );
 
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
 
-  const [requestVersion, setRequestVersion] =
-    useState(0);
-
-  // =====================================
-  // RESTORE SERVER SESSION
-  // =====================================
+  const [requestVersion, setRequestVersion] = useState(0);
 
   useEffect(() => {
-    if (!USE_LIVE_AUTH) {
-      return;
-    }
+    if (!USE_LIVE_AUTH) return;
 
-    const controller =
-      new AbortController();
+    const controller = new AbortController();
 
     restoreAuthSession({
       signal: controller.signal,
@@ -350,13 +291,12 @@ export default function App() {
           setError("");
         }
       })
-      .catch((error) => {
+      .catch((err) => {
         if (!controller.signal.aborted) {
           setStatus("error");
 
           setError(
-            error.message ||
-              "Server connection failed."
+            err.message || "Server connection failed."
           );
         }
       });
@@ -368,7 +308,6 @@ export default function App() {
 
   function retrySession() {
     setStatus("checking");
-
     setError("");
 
     setRequestVersion(
@@ -376,13 +315,8 @@ export default function App() {
     );
   }
 
-  // =====================================
-  // APPLICATION ROUTES
-  // =====================================
-
   return (
     <BrowserRouter>
-
       <Routes>
 
         {/* PUBLIC LANDING PAGE */}
@@ -407,7 +341,7 @@ export default function App() {
           }
         />
 
-        {/* REGISTER */}
+        {/* REGISTRATION */}
 
         <Route
           path="/register"
@@ -439,7 +373,7 @@ export default function App() {
           }
         />
 
-        {/* PROTECTED DASHBOARD */}
+        {/* PROTECTED APPLICATION ROUTES */}
 
         <Route
           element={
@@ -450,20 +384,23 @@ export default function App() {
             />
           }
         >
+          <Route element={<AppLayout />}>
 
-          <Route
-            element={<AppLayout />}
-          >
-
-            <Route
-              element={
-                <DashboardDataNotice />
-              }
-            >
+            <Route element={<DashboardDataNotice />}>
 
               <Route
                 path="/dashboard"
                 element={<OwnerDashboard />}
+              />
+
+              <Route
+                path="/courses"
+                element={<Courses />}
+              />
+
+              <Route
+                path="/enquiries"
+                element={<Enquiries />}
               />
 
               <Route
@@ -494,23 +431,16 @@ export default function App() {
             </Route>
 
           </Route>
-
         </Route>
 
         {/* UNKNOWN ROUTES */}
 
         <Route
           path="*"
-          element={
-            <Navigate
-              to="/"
-              replace
-            />
-          }
+          element={<Navigate to="/" replace />}
         />
 
       </Routes>
-
     </BrowserRouter>
   );
 }

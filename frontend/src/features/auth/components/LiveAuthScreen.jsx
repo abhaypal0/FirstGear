@@ -25,6 +25,8 @@ import {
 
 import FirstGearLogo from "./FirstGearLogo.jsx";
 
+import GoogleAuthButton from "./GoogleAuthButton.jsx";
+
 import {
   BrandPanel,
   AnimatedField,
@@ -43,43 +45,35 @@ import {
 export default function LiveAuthScreen({
   mode = "login",
 }) {
-  const isRegister =
-    mode === "register";
+  const isRegister = mode === "register";
 
   const navigate = useNavigate();
 
-  const reduceMotion =
-    useReducedMotion();
+  const reduceMotion = useReducedMotion();
 
-  const [fields, setFields] =
-    useState({
-      name: "",
-      email: "",
-      phone: "",
-      password: "",
-      confirmPassword: "",
-    });
+  const [fields, setFields] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    password: "",
+    confirmPassword: "",
+  });
 
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
 
-  const [success, setSuccess] =
-    useState("");
+  const [success, setSuccess] = useState("");
 
-  const [submitting, setSubmitting] =
-    useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   // =====================================
   // FORM HANDLERS
   // =====================================
 
   function handleChange(event) {
-    const { name, value } =
-      event.target;
+    const { name, value } = event.target;
 
     setFields((previous) => ({
       ...previous,
-
       [name]: value,
     }));
 
@@ -97,12 +91,9 @@ export default function LiveAuthScreen({
 
     if (
       isRegister &&
-      fields.password !==
-        fields.confirmPassword
+      fields.password !== fields.confirmPassword
     ) {
-      setError(
-        "Passwords do not match."
-      );
+      setError("Passwords do not match.");
 
       return;
     }
@@ -111,16 +102,12 @@ export default function LiveAuthScreen({
 
     try {
       if (isRegister) {
-        const response =
-          await registerLearner({
-            name: fields.name,
-
-            phone: fields.phone,
-
-            email: fields.email,
-
-            password: fields.password,
-          });
+        const response = await registerLearner({
+          name: fields.name,
+          phone: fields.phone,
+          email: fields.email,
+          password: fields.password,
+        });
 
         setSuccess(
           response.message ||
@@ -129,24 +116,18 @@ export default function LiveAuthScreen({
 
         setFields((previous) => ({
           ...previous,
-
           password: "",
-
           confirmPassword: "",
         }));
       } else {
         await loginOwner({
           email: fields.email,
-
           password: fields.password,
         });
 
-        navigate(
-          "/dashboard",
-          {
-            replace: true,
-          }
-        );
+        navigate("/dashboard", {
+          replace: true,
+        });
       }
     } catch (error) {
       setError(
@@ -165,27 +146,31 @@ export default function LiveAuthScreen({
   return (
     <main className="min-h-dvh bg-[#F8F9FB] text-[#16181D] lg:grid lg:grid-cols-2">
 
-      <BrandPanel
-        isRegister={isRegister}
-      />
+      {/* ANIMATED BRAND PANEL */}
+
+      <BrandPanel isRegister={isRegister} />
+
+      {/* AUTHENTICATION PANEL */}
 
       <section className="flex min-h-dvh flex-col px-5 py-6 sm:px-10 lg:px-14">
 
         {/* MOBILE LOGO */}
 
         <div className="lg:hidden">
+
           <FirstGearLogo
             size={44}
             dark
             showTagline
           />
+
         </div>
 
         <div className="flex flex-1 items-center justify-center py-8">
 
           <div className="w-full max-w-[430px]">
 
-            {/* HEADING */}
+            {/* ANIMATED PAGE HEADING */}
 
             <Motion.div
               initial={
@@ -201,7 +186,7 @@ export default function LiveAuthScreen({
                 y: 0,
               }}
               transition={{
-                duration: 0.22,
+                duration: reduceMotion ? 0 : 0.22,
               }}
               className="mb-7"
             >
@@ -234,6 +219,8 @@ export default function LiveAuthScreen({
 
             </Motion.div>
 
+            {/* LOGIN / REGISTER TABS */}
+
             <AuthTabs
               isRegister={isRegister}
             />
@@ -255,21 +242,30 @@ export default function LiveAuthScreen({
                   scale: 1,
                 }}
                 transition={{
-                  duration: 0.22,
+                  duration: reduceMotion ? 0 : 0.22,
                 }}
                 className="mt-6 rounded-3xl border border-[#1FA971]/20 bg-white p-6 text-center shadow-sm"
               >
 
-                <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#1FA971]/10 text-[#1FA971]">
+                <Motion.div
+                  initial={
+                    reduceMotion
+                      ? false
+                      : { scale: 0.85 }
+                  }
+                  animate={{ scale: 1 }}
+                  transition={{
+                    duration: reduceMotion ? 0 : 0.2,
+                  }}
+                  className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#1FA971]/10 text-[#1FA971]"
+                >
 
                   <CircleCheck size={34} />
 
-                </div>
+                </Motion.div>
 
                 <h2 className="mt-5 font-heading text-xl font-bold">
-
                   Check your email
-
                 </h2>
 
                 <p
@@ -280,11 +276,9 @@ export default function LiveAuthScreen({
                 </p>
 
                 <p className="mt-3 text-xs leading-5 text-[#6B7280]">
-                  Follow the verification
-                  link sent to your email.
-                  The staff dashboard requires
-                  an owner or administrator
-                  account.
+                  Follow the verification link sent to your email.
+                  The staff dashboard requires an owner
+                  or administrator account.
                 </p>
 
                 <Link
@@ -301,238 +295,310 @@ export default function LiveAuthScreen({
               </Motion.div>
             ) : (
 
-              /* AUTHENTICATION FORM */
+              <>
 
-              <form
-                onSubmit={handleSubmit}
-                aria-busy={submitting}
-                className="mt-6 space-y-4"
-              >
+                {/* AUTHENTICATION FORM */}
 
-                {isRegister && (
-                  <>
+                <form
+                  onSubmit={handleSubmit}
+                  aria-busy={submitting}
+                  className="mt-6 space-y-4"
+                >
 
-                    <AnimatedField
-                      label="Full name"
-                      name="name"
-                      icon={UserRound}
-                      value={fields.name}
-                      onChange={handleChange}
-                      placeholder="Aarav Patil"
-                      autoComplete="name"
-                      disabled={submitting}
-                      index={0}
-                    />
+                  {/* REGISTRATION NAME AND PHONE */}
 
-                    <AnimatedField
-                      label="Mobile number"
-                      name="phone"
-                      type="tel"
-                      icon={Phone}
-                      value={fields.phone}
-                      onChange={handleChange}
-                      placeholder="10-digit mobile number"
-                      autoComplete="tel"
-                      disabled={submitting}
-                      index={1}
-                    />
+                  {isRegister && (
+                    <>
 
-                  </>
-                )}
+                      <AnimatedField
+                        label="Full name"
+                        name="name"
+                        icon={UserRound}
+                        value={fields.name}
+                        onChange={handleChange}
+                        placeholder="Aarav Patil"
+                        autoComplete="name"
+                        disabled={submitting}
+                        index={0}
+                      />
 
-                <AnimatedField
-                  label="Email address"
-                  name="email"
-                  type="email"
-                  icon={Mail}
-                  value={fields.email}
-                  onChange={handleChange}
-                  placeholder="you@example.com"
-                  autoComplete={
-                    isRegister
-                      ? "email"
-                      : "username"
-                  }
-                  disabled={submitting}
-                  index={
-                    isRegister ? 2 : 0
-                  }
-                />
+                      <AnimatedField
+                        label="Mobile number"
+                        name="phone"
+                        type="tel"
+                        icon={Phone}
+                        value={fields.phone}
+                        onChange={handleChange}
+                        placeholder="10-digit mobile number"
+                        autoComplete="tel"
+                        disabled={submitting}
+                        index={1}
+                      />
 
-                <AnimatedField
-                  label="Password"
-                  name="password"
-                  type="password"
-                  icon={LockKeyhole}
-                  value={fields.password}
-                  onChange={handleChange}
-                  placeholder="Enter password"
-                  autoComplete={
-                    isRegister
-                      ? "new-password"
-                      : "current-password"
-                  }
-                  minLength={
-                    isRegister ? 8 : undefined
-                  }
-                  disabled={submitting}
-                  index={
-                    isRegister ? 3 : 1
-                  }
-                />
+                    </>
+                  )}
 
-                {isRegister && (
-                  <>
+                  {/* EMAIL FIELD */}
 
-                    <div className="space-y-2">
+                  <AnimatedField
+                    label="Email address"
+                    name="email"
+                    type="email"
+                    icon={Mail}
+                    value={fields.email}
+                    onChange={handleChange}
+                    placeholder="you@example.com"
+                    autoComplete={
+                      isRegister
+                        ? "email"
+                        : "username"
+                    }
+                    disabled={submitting}
+                    index={isRegister ? 2 : 0}
+                  />
 
-                      <div className="h-1.5 overflow-hidden rounded-full bg-[#E5E7EB]">
+                  {/* PASSWORD FIELD */}
 
-                        <Motion.div
-                          animate={{
-                            width: `${
-                              Math.min(
-                                fields.password.length /
-                                  8,
-                                1
-                              ) * 100
-                            }%`,
-                          }}
-                          transition={{
-                            duration:
-                              reduceMotion
-                                ? 0
-                                : 0.2,
-                          }}
-                          className={`h-full rounded-full ${
-                            fields.password.length >= 8
-                              ? "bg-[#1FA971]"
-                              : "bg-[#FFB800]"
-                          }`}
-                        />
+                  <AnimatedField
+                    label="Password"
+                    name="password"
+                    type="password"
+                    icon={LockKeyhole}
+                    value={fields.password}
+                    onChange={handleChange}
+                    placeholder="Enter password"
+                    autoComplete={
+                      isRegister
+                        ? "new-password"
+                        : "current-password"
+                    }
+                    minLength={
+                      isRegister
+                        ? 8
+                        : undefined
+                    }
+                    disabled={submitting}
+                    index={isRegister ? 3 : 1}
+                  />
+
+                  {/* REGISTRATION PASSWORD VALIDATION */}
+
+                  {isRegister && (
+                    <>
+
+                      <div className="space-y-2">
+
+                        <div
+                          role="progressbar"
+                          aria-label="Minimum password length progress"
+                          aria-valuemin={0}
+                          aria-valuemax={8}
+                          aria-valuenow={
+                            Math.min(fields.password.length, 8)
+                          }
+                          className="h-1.5 overflow-hidden rounded-full bg-[#E5E7EB]"
+                        >
+
+                          <Motion.div
+                            animate={{
+                              width: `${
+                                Math.min(
+                                  fields.password.length / 8,
+                                  1
+                                ) * 100
+                              }%`,
+                            }}
+                            transition={{
+                              duration: reduceMotion ? 0 : 0.2,
+                            }}
+                            className={`h-full rounded-full ${
+                              fields.password.length >= 8
+                                ? "bg-[#1FA971]"
+                                : "bg-[#FFB800]"
+                            }`}
+                          />
+
+                        </div>
+
+                        <p className="text-xs text-[#6B7280]">
+                          At least 8 characters
+                        </p>
 
                       </div>
 
-                      <p className="text-xs text-[#6B7280]">
-                        At least 8 characters
-                      </p>
-
-                    </div>
-
-                    <AnimatedField
-                      label="Confirm password"
-                      name="confirmPassword"
-                      type="password"
-                      icon={LockKeyhole}
-                      value={fields.confirmPassword}
-                      onChange={handleChange}
-                      placeholder="Re-enter password"
-                      autoComplete="new-password"
-                      minLength={8}
-                      disabled={submitting}
-                      index={4}
-                    />
-
-                  </>
-                )}
-
-                {/* ERROR MESSAGE */}
-
-                <AnimatePresence initial={false}>
-
-                  {error && (
-                    <Motion.div
-                      role="alert"
-                      initial={
-                        reduceMotion
-                          ? false
-                          : {
-                              opacity: 0,
-                              y: -5,
-                            }
-                      }
-                      animate={{
-                        opacity: 1,
-                        y: 0,
-                      }}
-                      exit={{
-                        opacity: 0,
-                      }}
-                      transition={{
-                        duration: 0.18,
-                      }}
-                      className="flex items-start gap-2 rounded-xl border border-[#E5484D]/20 bg-[#E5484D]/5 p-3 text-sm text-[#E5484D]"
-                    >
-
-                      <CircleAlert
-                        size={18}
-                        className="mt-0.5 shrink-0"
+                      <AnimatedField
+                        label="Confirm password"
+                        name="confirmPassword"
+                        type="password"
+                        icon={LockKeyhole}
+                        value={fields.confirmPassword}
+                        onChange={handleChange}
+                        placeholder="Re-enter password"
+                        autoComplete="new-password"
+                        minLength={8}
+                        disabled={submitting}
+                        index={4}
                       />
 
-                      {error}
-
-                    </Motion.div>
+                    </>
                   )}
 
-                </AnimatePresence>
+                  {/* ANIMATED ERROR MESSAGE */}
 
-                {/* SUBMIT BUTTON */}
+                  <AnimatePresence initial={false}>
 
-                <Motion.button
-                  type="submit"
-                  disabled={submitting}
-                  whileHover={
-                    reduceMotion ||
-                    submitting
-                      ? undefined
-                      : { y: -2 }
+                    {error && (
+                      <Motion.div
+                        role="alert"
+                        initial={
+                          reduceMotion
+                            ? false
+                            : {
+                                opacity: 0,
+                                y: -5,
+                              }
+                        }
+                        animate={{
+                          opacity: 1,
+                          y: 0,
+                        }}
+                        exit={{
+                          opacity: 0,
+                        }}
+                        transition={{
+                          duration: reduceMotion ? 0 : 0.18,
+                        }}
+                        className="flex items-start gap-2 rounded-xl border border-[#E5484D]/20 bg-[#E5484D]/5 p-3 text-sm text-[#E5484D]"
+                      >
+
+                        <CircleAlert
+                          size={18}
+                          className="mt-0.5 shrink-0"
+                        />
+
+                        {error}
+
+                      </Motion.div>
+                    )}
+
+                  </AnimatePresence>
+
+                  {/* PRIMARY SUBMIT BUTTON */}
+
+                  <Motion.button
+                    type="submit"
+                    disabled={submitting}
+                    whileHover={
+                      reduceMotion || submitting
+                        ? undefined
+                        : { y: -2 }
+                    }
+                    whileTap={
+                      reduceMotion || submitting
+                        ? undefined
+                        : { scale: 0.98 }
+                    }
+                    transition={{
+                      duration: 0.18,
+                    }}
+                    className="flex h-14 w-full items-center justify-center gap-3 rounded-xl bg-[#FFB800] font-semibold text-[#16181D] transition-colors hover:bg-[#F0AD00] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+
+                    {submitting ? (
+                      <>
+
+                        <LoaderCircle
+                          size={19}
+                          className="motion-safe:animate-spin"
+                        />
+
+                        {isRegister
+                          ? "Creating account..."
+                          : "Signing in..."}
+
+                      </>
+                    ) : (
+                      <>
+
+                        {isRegister
+                          ? "Create learner account"
+                          : "Sign in to dashboard"}
+
+                        <ArrowRight size={19} />
+
+                      </>
+                    )}
+
+                  </Motion.button>
+
+                </form>
+
+                {/* GOOGLE AUTHENTICATION */}
+
+                <Motion.div
+                  initial={
+                    reduceMotion
+                      ? false
+                      : {
+                          opacity: 0,
+                          y: 8,
+                        }
                   }
-                  whileTap={
-                    reduceMotion ||
-                    submitting
-                      ? undefined
-                      : { scale: 0.98 }
-                  }
-                  transition={{
-                    duration: 0.18,
+                  animate={{
+                    opacity: 1,
+                    y: 0,
                   }}
-                  className="flex h-14 w-full items-center justify-center gap-3 rounded-xl bg-[#FFB800] font-semibold text-[#16181D] disabled:cursor-not-allowed disabled:opacity-60"
+                  transition={{
+                    duration: reduceMotion ? 0 : 0.2,
+                  }}
                 >
 
-                  {submitting ? (
-                    <>
+                  <fieldset disabled={submitting}>
 
-                      <LoaderCircle
-                        size={19}
-                        className="motion-safe:animate-spin"
-                      />
+                    <GoogleAuthButton
+                      mode={
+                        isRegister
+                          ? "register"
+                          : "login"
+                      }
+                    />
 
-                      {isRegister
-                        ? "Creating account..."
-                        : "Signing in..."}
+                  </fieldset>
 
-                    </>
-                  ) : (
-                    <>
-
-                      {isRegister
-                        ? "Create learner account"
-                        : "Sign in to dashboard"}
-
-                      <ArrowRight size={19} />
-
-                    </>
+                  {isRegister && (
+                    <p className="mt-3 text-center text-xs leading-5 text-[#6B7280]">
+                      Google sign-in is intended for existing verified
+                      staff accounts. New learners must complete
+                      registration and email verification first.
+                    </p>
                   )}
 
-                </Motion.button>
+                </Motion.div>
 
-              </form>
+              </>
             )}
 
             {/* AUTHENTICATION INFORMATION */}
 
             {!success && (
-              <div className="mt-6 flex items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4">
+              <Motion.div
+                initial={
+                  reduceMotion
+                    ? false
+                    : {
+                        opacity: 0,
+                        y: 5,
+                      }
+                }
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                }}
+                transition={{
+                  duration: reduceMotion ? 0 : 0.18,
+                }}
+                className="mt-6 flex items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4"
+              >
 
                 <ShieldCheck
                   size={20}
@@ -547,10 +613,10 @@ export default function LiveAuthScreen({
 
                 </p>
 
-              </div>
+              </Motion.div>
             )}
 
-            {/* AUTH SWITCH */}
+            {/* AUTHENTICATION SWITCH */}
 
             {!success && (
               <p className="mt-6 text-center text-sm text-[#6B7280]">
@@ -567,11 +633,13 @@ export default function LiveAuthScreen({
                       ? "/login"
                       : "/register"
                   }
-                  className="font-semibold text-[#16181D] underline decoration-[#FFB800] decoration-2 underline-offset-4"
+                  className="font-semibold text-[#16181D] underline decoration-[#FFB800] decoration-2 underline-offset-4 transition-colors hover:text-[#9A7000]"
                 >
+
                   {isRegister
                     ? "Sign in"
                     : "Register now"}
+
                 </Link>
 
               </p>
@@ -580,6 +648,8 @@ export default function LiveAuthScreen({
           </div>
 
         </div>
+
+        {/* FOOTER */}
 
         <footer className="flex items-center justify-between border-t border-[#E5E7EB] pt-5 text-xs text-[#6B7280]">
 
