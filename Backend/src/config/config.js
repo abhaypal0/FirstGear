@@ -13,8 +13,9 @@ const requiredEnv = [
   "GOOGLE_CALLBACK_URL",
 
   // Redis
-  "REDIS_URL",
-
+  "REDIS_PASSWORD",
+  "REDIS_HOST",
+  "REDIS_PORT",
 ];
 
 // Environment variable validation
@@ -46,7 +47,9 @@ export const config = {
   GOOGLE_CALLBACK_URL: process.env.GOOGLE_CALLBACK_URL,
 
   // Redis
-  REDIS_URL: process.env.REDIS_URL,
+  REDIS_HOST: process.env.REDIS_HOST,
+  REDIS_POST: process.env.REDIS_POST,
+  REDIS_PASSWORD: process.env.REDIS_PASSWORD,
 
   // Application
   APP_NAME: process.env.APP_NAME || "FirstGear DSMS",
