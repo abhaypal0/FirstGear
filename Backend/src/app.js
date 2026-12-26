@@ -4,7 +4,10 @@ import cookieParser from "cookie-parser";
 import { config } from "./config/config.js";
 import helmet from "helmet";
 import { errorHandler, notFound } from "./middleware/error.middleware.js";
-
+import courseRoutes from "./routes/course.routes.js";
+import leadRoutes from "./routes/lead.routes.js";
+import router from "./routes/auth.routes.js";
+import enrollmentRoutes from "./routes/enrollment.routes.js";
 const app = express();
 
 app.use(express.json());
@@ -27,7 +30,10 @@ app.get("/api/health", (req, res) => {
 });
 
 // Register all API routes here
-
+app.use("/api/courses", courseRoutes);
+app.use("/api/leads", leadRoutes);
+app.use("/api/auth",router)
+app.use("/api/enrollments", enrollmentRoutes);
 // Error middlewares (always at the end)
 app.use(notFound);
 app.use(errorHandler);
