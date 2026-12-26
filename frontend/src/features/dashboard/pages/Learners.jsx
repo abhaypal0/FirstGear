@@ -1,265 +1,288 @@
 import {
-  useEffect,
-  useId,
+  useCallback,
   useMemo,
-  useRef,
   useState,
 } from "react";
 
-import {
-  Link,
-} from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import {
   motion as Motion,
-  AnimatePresence,
   useReducedMotion,
 } from "motion/react";
 
 import {
-  Search,
   UsersRound,
   GraduationCap,
-  CarFront,
-  Wallet,
-  MapPin,
-  ContactRound,
-  CalendarDays,
-  Clock,
-  CircleCheck,
-  CircleAlert,
-  ChevronRight,
-  ArrowUpRight,
-  X,
-  Gauge,
-  UserRound,
   BookOpen,
+  Wallet,
+  Search,
+  RefreshCw,
+  Phone,
+  Mail,
+  MapPin,
+  Clock,
+  ArrowRight,
+  CircleAlert,
+  ShieldCheck,
+  ContactRound,
 } from "lucide-react";
 
+import useApiResource from "../hooks/useApiResource.js";
+
 import {
-  getLearnerDirectory,
-} from "../services/api.js";
+  formatDate,
+} from "../services/admissionsApi.js";
+
+import {
+  ENROLLMENT_STATUSES,
+  getEnrollmentDirectory,
+  getLearnerProgress,
+  getLearnerLicence,
+  getLearnerName,
+  getCourseName,
+  getDisplayLabel,
+  getDuePaise,
+  formatPaise,
+} from "../services/learnerPaymentsApi.js";
+
+import {
+  AnimatedPage,
+  PageHeader,
+  StatCard,
+  StatusBadge,
+  ErrorState,
+  LoadingCards,
+  EmptyState,
+  Pagination,
+  inputClass,
+  primaryButton,
+  secondaryButton,
+} from "../components/AdmissionUI.jsx";
+
+import {
+  LearnerAvatar,
+  ProgressBar,
+  GearProgress,
+  DetailsDialog,
+} from "../components/EnrollmentUI.jsx";
 
 // =====================================
-// CONSTANTS
+// LICENCE LABELS
 // =====================================
 
-const gears = [1, 2, 3, 4, 5];
-
-const licenceStages = {
-  documents: "Document collection",
-  "learner-licence": "Learner licence issued",
-  "waiting-30-days": "Waiting 30 days",
-  "test-booked": "Driving test booked",
-  passed: "Driving test passed",
+const licenceLabels = {
+  documents_pending: "Documents pending",
+  documents_under_review: "Documents under review",
+  documents_verified: "Documents verified",
+  ll_application_submitted: "Learner licence application submitted",
+  ll_test_scheduled: "Learner licence test scheduled",
+  ll_test_failed: "Learner licence test failed",
+  ll_test_passed: "Learner licence test passed",
+  ll_issued: "Learner licence issued",
+  ll_expired: "Learner licence expired",
+  dl_application_submitted: "Driving licence application submitted",
+  dl_test_scheduled: "Driving test scheduled",
+  dl_test_failed: "Driving test failed",
+  dl_test_passed: "Driving test passed",
+  dl_issued: "Driving licence issued",
+  on_hold: "On hold",
+  cancelled: "Cancelled",
 };
 
-const skillsList = [
-  {
-    key: "steering",
-    label: "Steering control",
-  },
-  {
-    key: "reverseParking",
-    label: "Reverse parking",
-  },
-  {
-    key: "hillStart",
-    label: "Hill start",
-  },
-];
+function getDaysRemaining(value) {
+  if (!value) return null;
 
-// =====================================
-// HELPER FUNCTIONS
-// =====================================
+  const expiryTime = new Date(value).getTime();
 
-function formatCurrency(value) {
-  return `Rs ${new Intl.NumberFormat(
-    "en-IN"
-  ).format(Number(value) || 0)}`;
-}
-
-function formatDate(date) {
-  if (!date) return "Not available";
-
-  const parsed = new Date(
-    `${date}T00:00:00Z`
-  );
-
-  if (Number.isNaN(parsed.getTime())) {
-    return "Not available";
+  if (Number.isNaN(expiryTime)) {
+    return null;
   }
 
-  return new Intl.DateTimeFormat(
-    "en-IN",
-    {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC",
-    }
-  ).format(parsed);
-}
+  const istOffset = 19800000;
+  const dayMilliseconds = 86400000;
 
-function formatTime(time) {
-  if (!time) return "Not available";
-
-  const [hour, minute] =
-    time.split(":").map(Number);
-
-  return `${hour % 12 || 12}:${String(
-    minute
-  ).padStart(2, "0")} ${
-    hour >= 12 ? "PM" : "AM"
-  }`;
-}
-
-function getInitials(name) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word.charAt(0))
-    .join("")
-    .toUpperCase();
-}
-
-function clampPercentage(value) {
-  return Math.max(
-    0,
-    Math.min(100, Number(value) || 0)
+  const expiryDay = Math.floor(
+    (expiryTime + istOffset) / dayMilliseconds
   );
-}
 
-function getLocation(learner) {
-  return (
-    learner.location ||
-    learner.area ||
-    "Pune"
+  const currentDay = Math.floor(
+    (Date.now() + istOffset) / dayMilliseconds
   );
-}
 
-function isLicenceAlert(learner) {
-  return (
-    learner.licenceDaysLeft !== null &&
-    learner.licenceDaysLeft !== undefined &&
-    learner.licenceDaysLeft <= 15
-  );
+  return expiryDay - currentDay;
 }
 
 // =====================================
-// PAYMENT STATUS
+// LEARNER CARD
 // =====================================
 
-function PaymentBadge({ status }) {
-  const styles = {
-    paid:
-      "bg-[#1FA971]/10 text-[#1FA971]",
-
-    partial:
-      "bg-[#FFB800]/15 text-[#755500]",
-
-    pending:
-      "bg-[#E5484D]/10 text-[#E5484D]",
-  };
-
-  const labels = {
-    paid: "Paid",
-    partial: "Partial payment",
-    pending: "Payment pending",
-  };
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold ${
-        styles[status] ||
-        "bg-[#F3F4F6] text-[#6B7280]"
-      }`}
-    >
-
-      {status === "paid" && (
-        <CircleCheck size={12} />
-      )}
-
-      {labels[status] ||
-        "Not recorded"}
-
-    </span>
-  );
-}
-
-// =====================================
-// ANIMATED SUMMARY CARD
-// =====================================
-
-function SummaryCard({
-  label,
-  value,
-  icon: Icon,
-  tone = "neutral",
-  index = 0,
+function LearnerCard({
+  enrollment,
+  onSelect,
 }) {
-  const reduceMotion = useReducedMotion();
+  const reduced = useReducedMotion();
 
-  const tones = {
-    neutral:
-      "bg-[#F3F4F6] text-[#16181D]",
+  const name = getLearnerName(enrollment);
 
-    success:
-      "bg-[#1FA971]/10 text-[#1FA971]",
+  const learner = enrollment.learner;
 
-    warning:
-      "bg-[#E5484D]/10 text-[#E5484D]",
-  };
+  const total =
+    enrollment.practicalCredits?.total || 0;
+
+  const completed =
+    enrollment.practicalCredits?.completed || 0;
+
+  const progress =
+    total > 0
+      ? (completed / total) * 100
+      : 0;
 
   return (
     <Motion.article
       initial={
-        reduceMotion
+        reduced
           ? false
-          : { opacity: 0, y: 10 }
+          : { opacity: 0, y: 6 }
       }
       animate={{
         opacity: 1,
         y: 0,
       }}
       whileHover={
-        reduceMotion
+        reduced
           ? undefined
-          : {
-              y: -3,
-              boxShadow:
-                "0 10px 24px rgba(22,24,29,0.06)",
-            }
+          : { y: -3 }
       }
-      transition={{
-        duration: 0.2,
-        delay: reduceMotion
-          ? 0
-          : index * 0.02,
-      }}
-      className="flex items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm"
+      transition={{ duration: 0.2 }}
+      className="flex flex-col rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm"
     >
 
-      <div>
+      {/* LEARNER HEADER */}
 
-        <p className="text-sm text-[#6B7280]">
+      <div className="flex items-start gap-3">
 
-          {label}
+        <LearnerAvatar name={name} />
 
-        </p>
+        <div className="min-w-0 flex-1">
 
-        <p className="mt-2 font-heading text-3xl font-bold tabular-nums">
+          <h2 className="break-words font-heading text-base font-bold">
+            {name}
+          </h2>
 
-          {value}
+          <p className="mt-1 text-xs text-[#6B7280]">
+            {getCourseName(enrollment)}
+          </p>
+
+        </div>
+
+        <StatusBadge status={enrollment.status} />
+
+      </div>
+
+      {/* CONTACT DETAILS */}
+
+      <div className="my-5 space-y-3 text-sm text-[#525866]">
+
+        {learner?.phone && (
+          <a
+            href={`tel:+91${learner.phone}`}
+            className="flex items-center gap-2"
+          >
+            <Phone size={16} />
+
+            +91 {learner.phone}
+          </a>
+        )}
+
+        {enrollment.pickupAddress && (
+          <p className="flex items-start gap-2">
+
+            <MapPin
+              size={16}
+              className="mt-0.5 shrink-0"
+            />
+
+            {enrollment.pickupAddress}
+
+          </p>
+        )}
+
+        <p className="flex items-center gap-2">
+
+          <Clock size={16} />
+
+          {enrollment.courseSnapshot?.durationMins
+            ? `${enrollment.courseSnapshot.durationMins} min per lesson`
+            : "Lesson duration unavailable"}
 
         </p>
 
       </div>
 
-      <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tones[tone]}`}>
+      {/* LESSON PROGRESS */}
 
-        <Icon size={21} />
+      <div className="rounded-xl bg-[#F8F9FB] p-4">
+
+        <div className="mb-3 flex justify-between gap-2 text-xs">
+
+          <span className="font-medium text-[#6B7280]">
+            Practical lessons
+          </span>
+
+          <span className="font-semibold">
+            {completed} / {total}
+          </span>
+
+        </div>
+
+        <ProgressBar
+          value={progress}
+          success={progress >= 100}
+          label={`${name}'s practical lesson completion`}
+        />
+
+      </div>
+
+      {/* PAYMENT INFORMATION */}
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+
+        <StatusBadge
+          status={enrollment.paymentStatus}
+        >
+          {enrollment.paymentStatus === "partial"
+            ? "Partially paid"
+            : getDisplayLabel(enrollment.paymentStatus)}
+        </StatusBadge>
+
+        <p className="text-xs text-[#6B7280]">
+
+          Due:{" "}
+
+          <strong className="text-[#16181D]">
+            {formatPaise(getDuePaise(enrollment))}
+          </strong>
+
+        </p>
+
+      </div>
+
+      {/* VIEW PROFILE */}
+
+      <div className="mt-auto pt-5">
+
+        <button
+          type="button"
+          onClick={() => onSelect(enrollment)}
+          className={`${secondaryButton} w-full`}
+        >
+
+          View learner progress
+
+          <ArrowRight size={16} />
+
+        </button>
 
       </div>
 
@@ -268,1237 +291,629 @@ function SummaryCard({
 }
 
 // =====================================
-// REUSABLE ANIMATED PROGRESS BAR
+// SKILL RATING
 // =====================================
 
-function ProgressBar({
-  value,
-  label,
-  color = "#FFB800",
-  height = "h-2",
-}) {
-  const reduceMotion = useReducedMotion();
-
-  const percentage =
-    clampPercentage(value);
-
-  return (
-    <div
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percentage}
-      className={`${height} overflow-hidden rounded-full bg-[#EDEFF2]`}
-    >
-
-      <Motion.div
-        initial={
-          reduceMotion
-            ? false
-            : { width: "0%" }
-        }
-        animate={{
-          width: `${percentage}%`,
-        }}
-        transition={{
-          duration: reduceMotion
-            ? 0
-            : 0.25,
-
-          ease: [0.22, 1, 0.36, 1],
-        }}
-        className="h-full rounded-full"
-        style={{
-          backgroundColor: color,
-        }}
-      />
-
-    </div>
-  );
-}
-
-// =====================================
-// ANIMATED GEAR PROGRESSION
-// =====================================
-
-function GearProgress({ learner }) {
-  const reduceMotion = useReducedMotion();
-
-  const progress =
-    clampPercentage(learner.progress);
-
-  const currentGear = Math.max(
-    0,
-    Math.min(
-      5,
-      Number(
-        learner.gear ??
-        Math.ceil(progress / 20)
-      ) || 0
-    )
-  );
-
-  const completed = progress === 100;
-
-  const gearTrackWidth =
-    Math.max(0, currentGear - 1) * 25;
-
-  return (
-    <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-
-      {/* HEADER */}
-
-      <div className="flex items-center justify-between gap-3">
-
-        <div>
-
-          <h3 className="font-heading text-base font-bold">
-
-            Driving progression
-
-          </h3>
-
-          <p className="mt-1 text-xs text-[#6B7280]">
-
-            {learner.completedLessons} of{" "}
-            {learner.totalLessons} lessons completed
-
-          </p>
-
-        </div>
-
-        <Gauge
-          size={23}
-          className={
-            completed
-              ? "text-[#1FA971]"
-              : "text-[#9A7000]"
-          }
-        />
-
-      </div>
-
-      {/* GEARS */}
-
-      <div className="relative my-7">
-
-        {/* CONNECTING TRACK */}
-
-        <div className="absolute left-[10%] right-[10%] top-5 h-1 rounded-full bg-[#E5E7EB]">
-
-          <Motion.div
-            initial={
-              reduceMotion
-                ? false
-                : { width: "0%" }
-            }
-            animate={{
-              width: `${gearTrackWidth}%`,
-            }}
-            transition={{
-              duration: reduceMotion
-                ? 0
-                : 0.25,
-            }}
-            className={`h-full rounded-full ${
-              completed
-                ? "bg-[#1FA971]"
-                : "bg-[#FFB800]"
-            }`}
-          />
-
-        </div>
-
-        <div
-          className="relative grid grid-cols-5"
-          aria-label={`Gear ${currentGear} of 5`}
-        >
-
-          {gears.map((gear) => {
-
-            const isActive =
-              currentGear === gear;
-
-            const isReached =
-              gear < currentGear ||
-              completed;
-
-            return (
-              <div
-                key={gear}
-                className="flex flex-col items-center gap-3"
-              >
-
-                <Motion.div
-                  initial={
-                    reduceMotion
-                      ? false
-                      : { scale: 0.85 }
-                  }
-                  animate={{ scale: 1 }}
-                  transition={{
-                    duration: reduceMotion
-                      ? 0
-                      : 0.2,
-                  }}
-                  className={`grid h-10 w-10 place-items-center rounded-full border font-heading text-sm font-bold ${
-                    isActive && !completed
-                      ? "border-[#FFB800] bg-[#FFB800] text-[#16181D] ring-[5px] ring-[#FFB800]/15"
-                      : isReached
-                        ? "border-[#16181D] bg-[#16181D] text-white"
-                        : "border-[#E5E7EB] bg-[#F3F4F6] text-[#9CA3AF]"
-                  } ${
-                    completed && isActive
-                      ? "border-[#1FA971] bg-[#1FA971] text-white"
-                      : ""
-                  }`}
-                >
-
-                  {gear}
-
-                </Motion.div>
-
-                <span className={`text-[10px] font-medium ${
-                  isActive
-                    ? "text-[#16181D]"
-                    : "text-[#9CA3AF]"
-                }`}>
-
-                  Gear {gear}
-
-                </span>
-
-              </div>
-            );
-          })}
-
-        </div>
-
-      </div>
-
-      {/* EXACT LESSON PROGRESS */}
-
-      <div className="flex items-center justify-between text-sm">
-
-        <span className="text-[#6B7280]">
-
-          Course completion
-
-        </span>
-
-        <span className="font-bold">
-
-          {progress}%
-
-        </span>
-
-      </div>
-
-      <div className="mt-3">
-
-        <ProgressBar
-          label="Course completion"
-          value={progress}
-          color={
-            completed
-              ? "#1FA971"
-              : "#FFB800"
-          }
-        />
-
-      </div>
-
-      <p className="mt-3 text-xs font-medium text-[#6B7280]">
-
-        {completed
-          ? "Training completed"
-          : currentGear === 0
-            ? "Training not started"
-            : `${learner.remainingLessons} lessons remaining`}
-
-      </p>
-
-    </section>
-  );
-}
-
-// =====================================
-// ANIMATED SKILL RATING
-// =====================================
-
-function SkillRating({
-  label,
-  value,
-  applicable = true,
-}) {
-  const reduceMotion = useReducedMotion();
-
+function SkillRating({ skill }) {
   const rating = Math.max(
     0,
-    Math.min(5, Number(value) || 0)
+    Math.min(5, Number(skill.latestRating || 0))
   );
 
   return (
-    <div>
+    <div className="rounded-xl border border-[#E5E7EB] p-3">
 
-      <div className="mb-2.5 flex items-center justify-between gap-3">
+      <div className="mb-3 flex items-center justify-between gap-2">
 
-        <span className="text-sm font-medium text-[#525866]">
-
-          {label}
-
-        </span>
-
-        <span className="text-xs font-semibold">
-
-          {applicable
-            ? `${rating}/5`
-            : "N/A"}
-
-        </span>
-
-      </div>
-
-      {applicable ? (
-        <div
-          className="grid grid-cols-5 gap-1.5"
-          role="img"
-          aria-label={`${label}: ${rating} out of 5`}
-        >
-
-          {gears.map((segment) => (
-
-            <div
-              key={segment}
-              className="h-2 overflow-hidden rounded-full bg-[#ECEEF1]"
-            >
-
-              <Motion.div
-                initial={
-                  reduceMotion
-                    ? false
-                    : { scaleX: 0 }
-                }
-                animate={{
-                  scaleX:
-                    segment <= rating
-                      ? 1
-                      : 0,
-                }}
-                transition={{
-                  duration: reduceMotion
-                    ? 0
-                    : 0.18,
-
-                  delay: reduceMotion
-                    ? 0
-                    : segment * 0.018,
-                }}
-                className={`h-full origin-left rounded-full ${
-                  rating === 5
-                    ? "bg-[#1FA971]"
-                    : "bg-[#FFB800]"
-                }`}
-              />
-
-            </div>
-
-          ))}
-
-        </div>
-      ) : (
-        <p className="text-xs text-[#9CA3AF]">
-
-          Not applicable for this vehicle
-
+        <p className="text-sm font-medium">
+          {getDisplayLabel(skill.skill)}
         </p>
-      )}
 
-    </div>
-  );
-}
-
-// =====================================
-// SKILLS PANEL
-// =====================================
-
-function SkillsPanel({ learner }) {
-  return (
-    <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-
-      <div className="flex items-center justify-between">
-
-        <h3 className="font-heading text-base font-bold">
-
-          Skill assessment
-
-        </h3>
-
-        <CarFront
-          size={20}
-          className="text-[#6B7280]"
-        />
+        <p className={`text-sm font-bold ${
+          rating >= 4
+            ? "text-[#1FA971]"
+            : rating <= 2
+              ? "text-[#E5484D]"
+              : "text-[#16181D]"
+        }`}>
+          {rating}/5
+        </p>
 
       </div>
 
-      <div className="mt-6 space-y-6">
+      <div
+        role="img"
+        aria-label={`${rating} out of 5`}
+        className="flex gap-1.5"
+      >
 
-        {skillsList.map((skill) => (
-
-          <SkillRating
-            key={skill.key}
-            label={skill.label}
-            value={
-              learner.skills?.[skill.key]
-            }
-            applicable={
-              learner.vehicleType !== "scooter" ||
-              skill.key === "steering"
-            }
+        {[1, 2, 3, 4, 5].map((position) => (
+          <div
+            key={position}
+            className={`h-2 flex-1 rounded-full ${
+              position <= rating
+                ? rating >= 4
+                  ? "bg-[#1FA971]"
+                  : rating <= 2
+                    ? "bg-[#E5484D]"
+                    : "bg-[#FFB800]"
+                : "bg-[#E5E7EB]"
+            }`}
           />
-
         ))}
 
       </div>
 
-    </section>
+      <p className="mt-2 text-[11px] text-[#6B7280]">
+        Last assessed: {formatDate(skill.lastAssessedAt)}
+      </p>
+
+    </div>
   );
 }
 
 // =====================================
-// PAYMENT PANEL
+// LEARNER SKILL ASSESSMENTS
 // =====================================
 
-function PaymentPanel({ learner }) {
-  const paidPercentage =
-    learner.totalFee > 0
-      ? (
-          learner.paidAmount /
-          learner.totalFee
-        ) * 100
-      : 0;
+function SkillsPanel({ summary }) {
+  const skills = summary?.skillSummary || [];
+
+  const unassessed =
+    summary?.skillCoverage?.unassessedSkills || [];
+
+  const feedback = summary?.latestFeedback;
 
   return (
-    <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+    <section className="space-y-4">
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
 
-        <h3 className="font-heading text-base font-bold">
-
-          Payment status
-
+        <h3 className="font-heading text-lg font-bold">
+          Driving skills
         </h3>
 
-        <PaymentBadge
-          status={learner.paymentStatus}
+        {summary?.performance?.latestScore != null && (
+          <span className="rounded-xl bg-[#F3F4F6] px-3 py-2 text-sm font-semibold">
+            Score: {summary.performance.latestScore}/100
+          </span>
+        )}
+
+      </div>
+
+      {skills.length === 0 ? (
+        <EmptyState
+          title="No skill assessments yet"
+          description="Ratings will appear when an instructor records a lesson assessment."
         />
-
-      </div>
-
-      <div className="mt-5">
-
-        <p className="text-xs text-[#6B7280]">
-
-          Total course fee
-
-        </p>
-
-        <p className="mt-1 font-heading text-2xl font-bold">
-
-          {formatCurrency(learner.totalFee)}
-
-        </p>
-
-      </div>
-
-      <div className="mt-5">
-
-        <ProgressBar
-          label="Fees paid"
-          value={paidPercentage}
-          color="#1FA971"
-        />
-
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-3">
-
-        <div className="rounded-xl bg-[#1FA971]/5 p-3">
-
-          <p className="text-xs text-[#6B7280]">
-
-            Amount paid
-
-          </p>
-
-          <p className="mt-1 text-sm font-bold text-[#1FA971]">
-
-            {formatCurrency(
-              learner.paidAmount
-            )}
-
-          </p>
-
-        </div>
-
-        <div className="rounded-xl bg-[#F8F9FB] p-3">
-
-          <p className="text-xs text-[#6B7280]">
-
-            Outstanding
-
-          </p>
-
-          <p className={`mt-1 text-sm font-bold ${
-            learner.pendingAmount > 0
-              ? "text-[#E5484D]"
-              : "text-[#16181D]"
-          }`}>
-
-            {formatCurrency(
-              learner.pendingAmount
-            )}
-
-          </p>
-
-        </div>
-
-      </div>
-
-    </section>
-  );
-}
-
-// =====================================
-// LICENCE PANEL
-// =====================================
-
-function LicencePanel({ learner }) {
-  const licence = learner.licence;
-
-  const daysLeft =
-    learner.licenceDaysLeft;
-
-  const alert = isLicenceAlert(
-    learner
-  );
-
-  return (
-    <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-
-      <div className="flex items-center justify-between">
-
-        <h3 className="font-heading text-base font-bold">
-
-          Licence status
-
-        </h3>
-
-        <ContactRound
-          size={20}
-          className="text-[#6B7280]"
-        />
-
-      </div>
-
-      {!licence ? (
-        <p className="mt-5 text-sm text-[#6B7280]">
-
-          No licence record available.
-
-        </p>
       ) : (
-        <div className="mt-5">
+        <div className="grid gap-3 sm:grid-cols-2">
 
-          <div
-            className={`rounded-xl p-4 ${
-              licence.stage === "passed"
-                ? "bg-[#1FA971]/10 text-[#1FA971]"
-                : alert
-                  ? "bg-[#E5484D]/5 text-[#E5484D]"
-                  : "bg-[#F3F4F6] text-[#16181D]"
-            }`}
-          >
+          {skills.map((skill) => (
+            <SkillRating
+              key={skill.skill}
+              skill={skill}
+            />
+          ))}
 
-            <div className="flex items-center gap-2">
+        </div>
+      )}
 
-              {licence.stage === "passed"
-                ? <CircleCheck size={19} />
-                : alert
-                  ? <CircleAlert size={19} />
-                  : <ContactRound size={19} />}
+      {unassessed.length > 0 && (
+        <div className="rounded-xl bg-[#F8F9FB] p-4">
 
-              <span className="text-sm font-semibold">
+          <p className="text-xs font-semibold text-[#6B7280]">
+            Skills not yet assessed
+          </p>
 
-                {licenceStages[licence.stage] ||
-                  licence.stage}
+          <div className="mt-3 flex flex-wrap gap-2">
 
+            {unassessed.map((skill) => (
+              <span
+                key={skill}
+                className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs text-[#525866]"
+              >
+                {getDisplayLabel(skill)}
               </span>
-
-            </div>
-
-            {daysLeft !== null &&
-              daysLeft !== undefined && (
-
-                <p className="mt-3 text-sm font-medium">
-
-                  {daysLeft < 0
-                    ? `Expired ${Math.abs(daysLeft)} days ago`
-                    : daysLeft === 0
-                      ? "Expires today"
-                      : `${daysLeft} days remaining`}
-
-                </p>
-
-              )}
-
-          </div>
-
-          <div className="mt-5 space-y-3 text-sm">
-
-            {licence.stage !== "passed" && (
-              <>
-
-                <div className="flex items-center justify-between gap-3">
-
-                  <span className="text-xs text-[#6B7280]">
-
-                    Issued on
-
-                  </span>
-
-                  <span className="font-medium">
-
-                    {formatDate(licence.issuedOn)}
-
-                  </span>
-
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-
-                  <span className="text-xs text-[#6B7280]">
-
-                    Expiry date
-
-                  </span>
-
-                  <span className={`font-medium ${
-                    alert ? "text-[#E5484D]" : ""
-                  }`}>
-
-                    {formatDate(licence.expiresOn)}
-
-                  </span>
-
-                </div>
-
-              </>
-            )}
-
-            {licence.testDate && (
-              <div className="flex items-center justify-between gap-3">
-
-                <span className="text-xs text-[#6B7280]">
-
-                  Test date
-
-                </span>
-
-                <span className="font-medium">
-
-                  {formatDate(licence.testDate)}
-
-                </span>
-
-              </div>
-            )}
+            ))}
 
           </div>
 
         </div>
       )}
 
-      <Link
-        to="/licence"
-        className="mt-5 inline-flex items-center gap-2 text-xs font-semibold hover:underline"
-      >
+      {summary?.readiness && (
+        <div className="rounded-xl border border-[#E5E7EB] p-4">
 
-        Open licence tracker
+          <h4 className="text-sm font-semibold">
+            Instructor readiness recommendation
+          </h4>
 
-        <ChevronRight size={15} />
+          <p className="mt-2 text-sm text-[#525866]">
+            {getDisplayLabel(
+              summary.readiness.recommendation
+            )}
+          </p>
 
-      </Link>
+          <p className="mt-2 text-xs text-[#6B7280]">
+            Training recommendation only, not official
+            RTO driving test eligibility.
+          </p>
+
+        </div>
+      )}
+
+      {summary?.readiness?.safetyConcern && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl bg-[#E5484D]/10 p-4 text-sm text-[#E5484D]"
+        >
+
+          <CircleAlert
+            size={20}
+            className="shrink-0"
+          />
+
+          <div>
+            <p className="font-semibold">
+              Instructor reported a safety concern
+            </p>
+
+            <p className="mt-1">
+              {summary.readiness.safetyConcernDetails}
+            </p>
+          </div>
+
+        </div>
+      )}
+
+      {feedback && (
+        <div className="rounded-2xl border border-[#E5E7EB] bg-[#F8F9FB] p-5">
+
+          <h4 className="font-heading font-bold">
+            Latest instructor feedback
+          </h4>
+
+          <p className="mt-3 text-sm leading-6 text-[#525866]">
+            {feedback.feedback}
+          </p>
+
+          {feedback.strengths?.length > 0 && (
+            <div className="mt-4">
+
+              <p className="text-xs font-semibold text-[#1FA971]">
+                Strengths
+              </p>
+
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[#525866]">
+                {feedback.strengths.map((item, index) => (
+                  <li key={`${item}-${index}`}>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+
+            </div>
+          )}
+
+          {feedback.improvementAreas?.length > 0 && (
+            <div className="mt-4">
+
+              <p className="text-xs font-semibold">
+                Improvement areas
+              </p>
+
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[#525866]">
+                {feedback.improvementAreas.map((item, index) => (
+                  <li key={`${item}-${index}`}>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+
+            </div>
+          )}
+
+          {feedback.nextLessonFocus && (
+            <div className="mt-4 border-t border-[#E5E7EB] pt-4">
+
+              <p className="text-xs font-semibold text-[#6B7280]">
+                Next lesson focus
+              </p>
+
+              <p className="mt-1 text-sm leading-6">
+                {feedback.nextLessonFocus}
+              </p>
+
+            </div>
+          )}
+
+        </div>
+      )}
 
     </section>
   );
 }
 
 // =====================================
-// LEARNER PROFILE MODAL
+// LICENCE STATUS PANEL
 // =====================================
 
-function LearnerProfile({
-  learner,
-  onClose,
-}) {
-  const dialogRef = useRef(null);
+function LicencePanel({ record }) {
+  if (!record) {
+    return (
+      <div className="rounded-xl border border-[#E5E7EB] p-4">
 
-  const titleId = useId();
+        <h3 className="flex items-center gap-2 font-heading font-semibold">
+          <ContactRound size={19} />
 
-  const reduceMotion = useReducedMotion();
+          Licence status
+        </h3>
 
-  useEffect(() => {
+        <p className="mt-3 text-sm text-[#6B7280]">
+          No RTO record has been created for this enrollment.
+        </p>
 
-    const dialog = dialogRef.current;
+      </div>
+    );
+  }
 
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-    }
+  const hasDrivingLicence = Boolean(
+    record.drivingLicence?.issueDate
+  );
 
-    return () => {
-      if (dialog?.open) {
-        dialog.close();
-      }
-    };
+  const licence = hasDrivingLicence
+    ? record.drivingLicence
+    : record.learnerLicence;
 
-  }, []);
+  const daysRemaining = getDaysRemaining(
+    licence?.expiryDate
+  );
+
+  const warning =
+    daysRemaining !== null &&
+    daysRemaining <= 15;
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-
-        onClose();
-      }}
-      onClick={(event) => {
-        if (
-          event.target ===
-          event.currentTarget
-        ) {
-          onClose();
-        }
-      }}
-      className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-3xl border-none bg-transparent p-0 shadow-2xl backdrop:bg-[#16181D]/50 backdrop:backdrop-blur-sm"
-    >
-
-      <Motion.div
-        initial={
-          reduceMotion
-            ? false
-            : {
-                opacity: 0,
-                scale: 0.97,
-                y: 12,
-              }
-        }
-        animate={{
-          opacity: 1,
-          scale: 1,
-          y: 0,
-        }}
-        transition={{
-          duration: 0.24,
-          ease: [0.22, 1, 0.36, 1],
-        }}
-        className="rounded-3xl bg-[#F6F7F9] text-[#16181D]"
-      >
-
-        {/* PROFILE HEADER */}
-
-        <header className="flex items-start justify-between gap-3 rounded-t-3xl border-b border-[#E5E7EB] bg-white p-5 sm:p-7">
-
-          <div className="flex items-center gap-4">
-
-            <div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[#16181D] font-heading text-xl font-bold text-[#FFB800]">
-
-              {getInitials(learner.name)}
-
-            </div>
-
-            <div>
-
-              <h2
-                id={titleId}
-                className="font-heading text-xl font-bold sm:text-2xl"
-              >
-
-                {learner.name}
-
-              </h2>
-
-              <p className="mt-1 text-sm text-[#6B7280]">
-
-                {learner.courseName}
-
-              </p>
-
-              <p className="mt-2 flex items-center gap-1.5 text-xs text-[#6B7280]">
-
-                <MapPin size={13} />
-
-                {getLocation(learner)}
-
-              </p>
-
-            </div>
-
-          </div>
-
-          <Motion.button
-            type="button"
-            onClick={onClose}
-            aria-label="Close learner profile"
-            whileTap={
-              reduceMotion
-                ? undefined
-                : { scale: 0.9 }
-            }
-            transition={{
-              duration: 0.15,
-            }}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#F3F4F6] text-[#6B7280] hover:bg-[#E5E7EB]"
-          >
-
-            <X size={19} />
-
-          </Motion.button>
-
-        </header>
-
-        {/* PROFILE CONTENT */}
-
-        <div className="space-y-5 p-5 sm:p-7">
-
-          {/* LEARNER INFORMATION */}
-
-          <section className="grid grid-cols-2 gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 sm:grid-cols-4">
-
-            <div>
-
-              <div className="flex items-center gap-2 text-xs text-[#6B7280]">
-
-                <UserRound size={15} />
-
-                Instructor
-
-              </div>
-
-              <p className="mt-2 text-sm font-semibold">
-
-                {learner.instructorName}
-
-              </p>
-
-            </div>
-
-            <div>
-
-              <div className="flex items-center gap-2 text-xs text-[#6B7280]">
-
-                <CarFront size={15} />
-
-                Vehicle
-
-              </div>
-
-              <p className="mt-2 text-sm font-semibold">
-
-                {learner.vehicleName}
-
-              </p>
-
-            </div>
-
-            <div>
-
-              <div className="flex items-center gap-2 text-xs text-[#6B7280]">
-
-                <CalendarDays size={15} />
-
-                Joined on
-
-              </div>
-
-              <p className="mt-2 text-sm font-semibold">
-
-                {formatDate(learner.joinedOn)}
-
-              </p>
-
-            </div>
-
-            <div>
-
-              <div className="flex items-center gap-2 text-xs text-[#6B7280]">
-
-                <MapPin size={15} />
-
-                Pickup
-
-              </div>
-
-              <p className="mt-2 text-sm font-semibold">
-
-                {learner.pickupRequired === true
-                  ? "Required"
-                  : learner.pickupRequired === false
-                    ? "Not required"
-                    : "Not recorded"}
-
-              </p>
-
-            </div>
-
-          </section>
-
-          {/* PROGRESS AND SKILLS */}
-
-          <div className="grid gap-5 md:grid-cols-2">
-
-            <GearProgress
-              learner={learner}
-            />
-
-            <SkillsPanel
-              learner={learner}
-            />
-
-          </div>
-
-          {/* PAYMENT AND LICENCE */}
-
-          <div className="grid gap-5 md:grid-cols-2">
-
-            <PaymentPanel
-              learner={learner}
-            />
-
-            <LicencePanel
-              learner={learner}
-            />
-
-          </div>
-
-          {/* UPCOMING LESSON */}
-
-          <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-
-            <div className="flex flex-wrap items-center justify-between gap-4">
-
-              <div>
-
-                <h3 className="font-heading text-base font-bold">
-
-                  Upcoming lesson
-
-                </h3>
-
-                {learner.nextLesson ? (
-                  <>
-
-                    <p className="mt-2 flex items-center gap-2 text-sm font-medium">
-
-                      <CalendarDays
-                        size={16}
-                      />
-
-                      {formatDate(
-                        learner.nextLesson.date
-                      )}
-
-                    </p>
-
-                    <p className="mt-2 flex items-center gap-2 text-sm text-[#6B7280]">
-
-                      <Clock size={15} />
-
-                      {formatTime(
-                        learner.nextLesson.startTime
-                      )}
-
-                      {" – "}
-
-                      {formatTime(
-                        learner.nextLesson.endTime
-                      )}
-
-                    </p>
-
-                    <p className="mt-2 text-xs text-[#6B7280]">
-
-                      {learner.nextLesson.instructorName}
-
-                      {" · "}
-
-                      {learner.nextLesson.vehicleName}
-
-                    </p>
-
-                  </>
-                ) : (
-                  <p className="mt-2 text-sm text-[#6B7280]">
-
-                    No upcoming lesson scheduled.
-
-                  </p>
-                )}
-
-              </div>
-
-              <Link
-                to="/timetable"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#FFB800] px-4 py-3 text-sm font-semibold"
-              >
-
-                Open timetable
-
-                <ArrowUpRight size={16} />
-
-              </Link>
-
-            </div>
-
-          </section>
-
+    <div className="space-y-4 rounded-2xl border border-[#E5E7EB] p-5">
+
+      <div className="flex items-center justify-between gap-3">
+
+        <h3 className="font-heading font-bold">
+          Licence status
+        </h3>
+
+        <ShieldCheck
+          size={21}
+          className={
+            record.status === "dl_issued"
+              ? "text-[#1FA971]"
+              : "text-[#525866]"
+          }
+        />
+
+      </div>
+
+      <p className="text-sm font-semibold">
+        {licenceLabels[record.status] ||
+          getDisplayLabel(record.status)}
+      </p>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+
+        <div>
+          <p className="text-xs text-[#6B7280]">
+            Licence type
+          </p>
+
+          <p className="mt-1 text-sm font-medium">
+            {hasDrivingLicence
+              ? "Driving licence"
+              : "Learner licence"}
+          </p>
         </div>
 
-      </Motion.div>
+        <div>
+          <p className="text-xs text-[#6B7280]">
+            Expiry date
+          </p>
 
-    </dialog>
+          <p className="mt-1 text-sm font-medium">
+            {licence?.expiryDate
+              ? formatDate(licence.expiryDate)
+              : "Not recorded"}
+          </p>
+        </div>
+
+      </div>
+
+      {daysRemaining !== null && (
+        <div className={`rounded-xl p-3 text-sm font-semibold ${
+          warning
+            ? "bg-[#E5484D]/10 text-[#E5484D]"
+            : "bg-[#F3F4F6] text-[#16181D]"
+        }`}>
+
+          {daysRemaining < 0
+            ? "Licence expired"
+            : daysRemaining === 0
+              ? "Licence expires today"
+              : `${daysRemaining} days remaining`}
+
+          {daysRemaining > 0 && daysRemaining <= 15 && (
+            <p className="mt-1 text-xs font-normal">
+              Licence expiry requires attention.
+            </p>
+          )}
+
+        </div>
+      )}
+
+      {!hasDrivingLicence &&
+        record.learnerLicence?.eligibleForDLFrom && (
+          <p className="text-xs text-[#6B7280]">
+            Recorded driving licence eligibility date:{" "}
+            {formatDate(
+              record.learnerLicence.eligibleForDLFrom
+            )}
+          </p>
+        )}
+
+    </div>
   );
 }
 
 // =====================================
-// ANIMATED LEARNER CARD
+// LEARNER PAYMENT SUMMARY
 // =====================================
 
-function LearnerCard({
-  learner,
-  onClick,
-  index,
-}) {
-  const reduceMotion = useReducedMotion();
-
-  const progress =
-    clampPercentage(learner.progress);
-
-  const completed =
-    progress === 100;
-
-  const licenceAlert =
-    isLicenceAlert(learner);
-
+function LearnerPaymentPanel({ enrollment }) {
   return (
-    <Motion.article
-      layout={!reduceMotion}
-      initial={
-        reduceMotion
-          ? false
-          : {
-              opacity: 0,
-              y: 12,
-            }
-      }
-      animate={{
-        opacity: 1,
-        y: 0,
-      }}
-      exit={{
-        opacity: 0,
-      }}
-      whileHover={
-        reduceMotion
-          ? undefined
-          : {
-              y: -4,
-              boxShadow:
-                "0 12px 28px rgba(22,24,29,0.08)",
-            }
-      }
-      transition={{
-        duration: 0.2,
-        delay: reduceMotion
-          ? 0
-          : (index % 4) * 0.02,
-        ease: "easeOut",
-      }}
-      className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-sm"
-    >
+    <div className="space-y-4 rounded-2xl border border-[#E5E7EB] p-5">
 
-      <button
-        type="button"
-        onClick={onClick}
-        aria-label={`View profile for ${learner.name}`}
-        className="group relative block h-full w-full p-5 text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#FFB800]"
+      <div className="flex items-center justify-between gap-3">
+
+        <h3 className="font-heading font-bold">
+          Payment information
+        </h3>
+
+        <StatusBadge status={enrollment.paymentStatus} />
+
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 text-sm">
+
+        <div>
+
+          <p className="text-xs text-[#6B7280]">
+            Total fees
+          </p>
+
+          <p className="mt-2 font-bold">
+            {formatPaise(enrollment.totalFeePaise)}
+          </p>
+
+        </div>
+
+        <div>
+
+          <p className="text-xs text-[#6B7280]">
+            Paid
+          </p>
+
+          <p className="mt-2 font-bold text-[#1FA971]">
+            {formatPaise(enrollment.paidAmountPaise)}
+          </p>
+
+        </div>
+
+        <div>
+
+          <p className="text-xs text-[#6B7280]">
+            Remaining
+          </p>
+
+          <p className="mt-2 font-bold text-[#16181D]">
+            {formatPaise(getDuePaise(enrollment))}
+          </p>
+
+        </div>
+
+      </div>
+
+      <Link
+        to={`/payments?enrollment=${encodeURIComponent(enrollment.id)}`}
+        className={`${primaryButton} w-full`}
       >
 
-        {/* CARD HEADER */}
+        <Wallet size={17} />
 
-        <div className="flex items-start gap-3">
+        View payment account
 
-          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#16181D] font-heading text-sm font-bold text-[#FFB800]">
+      </Link>
 
-            {getInitials(learner.name)}
+    </div>
+  );
+}
+
+// =====================================
+// LEARNER PROFILE DIALOG
+// =====================================
+
+function LearnerProfile({
+  enrollment,
+  onClose,
+}) {
+  const loadProgress = useCallback(
+    (signal) =>
+      getLearnerProgress(enrollment.id, signal),
+    [enrollment.id]
+  );
+
+  const loadLicence = useCallback(
+    (signal) =>
+      getLearnerLicence(enrollment.id, signal),
+    [enrollment.id]
+  );
+
+  const progressResource = useApiResource(loadProgress);
+
+  const licenceResource = useApiResource(loadLicence);
+
+  const learner = enrollment.learner;
+
+  const name = getLearnerName(enrollment);
+
+  const completed =
+    progressResource.data?.credits?.completed ??
+    enrollment.practicalCredits?.completed ??
+    0;
+
+  const total =
+    progressResource.data?.credits?.totalCredits ??
+    enrollment.practicalCredits?.total ??
+    0;
+
+  return (
+    <DetailsDialog
+      title="Learner profile"
+      description={getCourseName(enrollment)}
+      onClose={onClose}
+    >
+
+      {/* PROFILE INFORMATION */}
+
+      <div className="flex items-start gap-4">
+
+        <LearnerAvatar
+          name={name}
+          large
+        />
+
+        <div className="min-w-0 flex-1">
+
+          <h3 className="break-words font-heading text-2xl font-bold">
+            {name}
+          </h3>
+
+          <p className="mt-1 break-all text-xs text-[#6B7280]">
+            {enrollment.enrollmentNumber}
+          </p>
+
+          <div className="mt-3 flex flex-wrap gap-3 text-xs text-[#525866]">
+
+            {learner?.phone && (
+              <span className="flex items-center gap-1.5">
+                <Phone size={14} />
+
+                +91 {learner.phone}
+              </span>
+            )}
+
+            {learner?.email && (
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Mail size={14} />
+
+                <span className="break-all">
+                  {learner.email}
+                </span>
+              </span>
+            )}
 
           </div>
 
-          <div className="min-w-0 flex-1">
+        </div>
 
-            <h3 className="truncate font-heading text-sm font-bold">
+        <StatusBadge status={enrollment.status} />
 
-              {learner.name}
+      </div>
 
-            </h3>
+      <GearProgress
+        completed={completed}
+        total={total}
+      />
 
-            <p className="mt-1 flex items-center gap-1 text-xs text-[#6B7280]">
+      {/* LESSON STATISTICS */}
 
-              <MapPin
-                size={12}
-                className="shrink-0"
-              />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
 
-              <span className="truncate">
+        {[
+          [
+            "Available lessons",
+            enrollment.practicalCredits?.available || 0,
+          ],
+          [
+            "Reserved lessons",
+            enrollment.practicalCredits?.reserved || 0,
+          ],
+          [
+            "Completed lessons",
+            completed,
+          ],
+          [
+            "Simulator completed",
+            enrollment.simulatorCredits?.completed || 0,
+          ],
+        ].map(([label, value]) => (
+          <div
+            key={label}
+            className="rounded-xl border border-[#E5E7EB] p-3"
+          >
 
-                {getLocation(learner)}
+            <p className="text-xs text-[#6B7280]">
+              {label}
+            </p>
 
-              </span>
-
+            <p className="mt-2 font-heading text-xl font-bold">
+              {value}
             </p>
 
           </div>
+        ))}
 
-          <ArrowUpRight
-            size={17}
-            className="shrink-0 text-[#9CA3AF] transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transform-none"
-          />
+      </div>
 
-        </div>
+      {/* REAL PROGRESS API */}
 
-        {/* COURSE */}
-
-        <div className="mt-5 flex items-center justify-between gap-2">
-
-          <span className="flex items-center gap-1.5 text-xs font-medium text-[#525866]">
-
-            <BookOpen
-              size={15}
-              className="shrink-0"
-            />
-
-            {learner.courseName}
-
-          </span>
-
-          <span className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold ${
-            completed
-              ? "bg-[#1FA971]/10 text-[#1FA971]"
-              : "bg-[#F3F4F6] text-[#6B7280]"
-          }`}>
-
-            {completed
-              ? "Completed"
-              : "Training"}
-
-          </span>
-
-        </div>
-
-        {/* PROGRESS */}
-
-        <div className="mt-5 flex items-center justify-between gap-2">
-
-          <span className="text-xs text-[#6B7280]">
-
-            {learner.completedLessons}/
-            {learner.totalLessons} lessons
-
-          </span>
-
-          <span className="text-sm font-bold">
-
-            {progress}%
-
-          </span>
-
-        </div>
-
-        <div className="mt-2">
-
-          <ProgressBar
-            label={`${learner.name} course progress`}
-            value={progress}
-            color={
-              completed
-                ? "#1FA971"
-                : "#FFB800"
-            }
-          />
-
-        </div>
-
-        {/* GEAR INDICATOR */}
-
-        <div className="mt-4 flex items-center gap-2">
-
-          {gears.map((gear) => (
-
-            <span
-              key={gear}
-              className={`grid h-6 w-6 place-items-center rounded-md text-[10px] font-bold ${
-                completed
-                  ? "bg-[#1FA971]/10 text-[#1FA971]"
-                  : gear === learner.gear
-                    ? "bg-[#FFB800] text-[#16181D]"
-                    : gear < learner.gear
-                      ? "bg-[#16181D] text-white"
-                      : "bg-[#F3F4F6] text-[#9CA3AF]"
-              }`}
-            >
-
-              {gear}
-
-            </span>
-
-          ))}
-
-        </div>
-
-        {/* CARD FOOTER */}
-
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0F1F3] pt-4">
-
-          <PaymentBadge
-            status={learner.paymentStatus}
-          />
-
-          {licenceAlert && (
-            <span className="flex items-center gap-1 text-[10px] font-semibold text-[#E5484D]">
-
-              <CircleAlert size={13} />
-
-              {learner.licenceDaysLeft < 0
-                ? "Licence expired"
-                : "Licence alert"}
-
-            </span>
-          )}
-
-        </div>
-
-        {/* HOVER ACCENT */}
-
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-[3px] origin-left scale-x-0 bg-[#FFB800] transition-transform duration-200 group-hover:scale-x-100 motion-reduce:transition-none"
+      {progressResource.error ? (
+        <ErrorState
+          message={progressResource.error}
+          onRetry={progressResource.refresh}
         />
+      ) : progressResource.loading ? (
+        <div
+          role="status"
+          className="rounded-xl bg-[#F8F9FB] p-4 text-sm text-[#6B7280]"
+        >
+          Loading instructor assessments...
+        </div>
+      ) : (
+        <SkillsPanel summary={progressResource.data} />
+      )}
 
-      </button>
+      {/* REAL PAYMENT INFORMATION */}
 
-    </Motion.article>
+      <LearnerPaymentPanel enrollment={enrollment} />
+
+      {/* REAL RTO API */}
+
+      {licenceResource.error ? (
+        <ErrorState
+          message={licenceResource.error}
+          onRetry={licenceResource.refresh}
+        />
+      ) : licenceResource.loading ? (
+        <div
+          role="status"
+          className="rounded-xl bg-[#F8F9FB] p-4 text-sm text-[#6B7280]"
+        >
+          Loading licence information...
+        </div>
+      ) : (
+        <LicencePanel record={licenceResource.data} />
+      )}
+
+    </DetailsDialog>
   );
 }
 
@@ -1506,455 +921,304 @@ function LearnerCard({
 // MAIN LEARNERS PAGE
 // =====================================
 
+const PAGE_SIZE = 12;
+
 export default function Learners() {
-  const reduceMotion = useReducedMotion();
-
-  const [search, setSearch] =
-    useState("");
-
-  const [courseFilter, setCourseFilter] =
-    useState("all");
-
-  const [statusFilter, setStatusFilter] =
-    useState("all");
-
-  const [
-    selectedLearnerId,
-    setSelectedLearnerId,
-  ] = useState(null);
-
-  // =====================================
-  // EXISTING LEARNER API
-  // =====================================
-
-  const data = useMemo(
-    () => getLearnerDirectory(),
-    []
+  const resource = useApiResource(
+    getEnrollmentDirectory
   );
 
-  const learners = data.learners;
+  const [search, setSearch] = useState("");
 
-  const selectedLearner = learners.find(
-    (learner) =>
-      learner.id === selectedLearnerId
+  const [status, setStatus] = useState("all");
+
+  const [courseFilter, setCourseFilter] = useState("all");
+
+  const [page, setPage] = useState(1);
+
+  const [selected, setSelected] = useState(null);
+
+  const enrollments = resource.data || [];
+
+  const courseNames = useMemo(
+    () =>
+      [...new Set(
+        (resource.data || []).map(getCourseName)
+      )].sort(),
+    [resource.data]
   );
 
-  // =====================================
-  // SUMMARY STATISTICS
-  // =====================================
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
 
-  const completedLearners =
-    learners.filter(
-      (learner) => learner.progress === 100
-    ).length;
+    return (resource.data || []).filter((enrollment) => {
+      const learner = enrollment.learner;
 
-  const activeLearners =
-    learners.filter(
-      (learner) => learner.progress < 100
-    ).length;
-
-  const pendingPayments =
-    learners.filter(
-      (learner) => learner.pendingAmount > 0
-    ).length;
-
-  // =====================================
-  // SEARCH AND FILTER
-  // =====================================
-
-  const filteredLearners = useMemo(() => {
-
-    const query =
-      search.trim().toLowerCase();
-
-    return learners.filter((learner) => {
-
-      const searchableText = [
-        learner.id,
-        learner.name,
-        getLocation(learner),
-        learner.courseName,
-        learner.instructorName,
+      const haystack = [
+        getLearnerName(enrollment),
+        learner?.email,
+        learner?.phone,
+        getCourseName(enrollment),
+        enrollment.enrollmentNumber,
+        enrollment.pickupAddress,
       ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
 
-      const matchesSearch =
-        !query ||
-        searchableText.includes(query);
-
-      const matchesCourse =
-        courseFilter === "all" ||
-        learner.courseId === courseFilter;
-
-      let matchesStatus = true;
-
-      if (statusFilter === "training") {
-        matchesStatus =
-          learner.progress < 100;
-      }
-
-      if (statusFilter === "completed") {
-        matchesStatus =
-          learner.progress === 100;
-      }
-
-      if (statusFilter === "payment-due") {
-        matchesStatus =
-          learner.pendingAmount > 0;
-      }
-
-      if (statusFilter === "licence-alert") {
-        matchesStatus =
-          isLicenceAlert(learner);
-      }
-
       return (
-        matchesSearch &&
-        matchesCourse &&
-        matchesStatus
+        (!query || haystack.includes(query)) &&
+        (
+          status === "all" ||
+          enrollment.status === status
+        ) &&
+        (
+          courseFilter === "all" ||
+          getCourseName(enrollment) === courseFilter
+        )
       );
-
     });
 
   }, [
-    learners,
+    resource.data,
     search,
+    status,
     courseFilter,
-    statusFilter,
   ]);
 
-  // =====================================
-  // RESET FILTERS
-  // =====================================
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filtered.length / PAGE_SIZE)
+  );
 
-  function clearFilters() {
-    setSearch("");
-    setCourseFilter("all");
-    setStatusFilter("all");
-  }
+  const currentPage = Math.min(page, totalPages);
 
-  // =====================================
-  // PAGE CONTENT
-  // =====================================
+  const visible = filtered.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
+
+  const uniqueLearners = new Set(
+    enrollments
+      .map((item) => item.learnerId)
+      .filter(Boolean)
+  ).size;
+
+  const profileEnrollment = enrollments.find(
+    (item) => item.id === selected
+  );
 
   return (
-    <div className="space-y-6">
+    <AnimatedPage>
 
-      {/* PAGE HEADING */}
-
-      <Motion.div
-        initial={
-          reduceMotion
-            ? false
-            : {
-                opacity: 0,
-                y: -8,
-              }
-        }
-        animate={{
-          opacity: 1,
-          y: 0,
-        }}
-        transition={{
-          duration: 0.24,
-        }}
+      <PageHeader
+        title="Learners"
+        description="Track enrolled learners, driving skills, training progress and licence information."
       >
 
-        <h1 className="font-heading text-3xl font-bold tracking-tight sm:text-4xl">
+        <Link
+          to="/enquiries"
+          className={secondaryButton}
+        >
+          Admissions
+          <ArrowRight size={16} />
+        </Link>
 
-          Learners
+        <button
+          type="button"
+          onClick={resource.refresh}
+          disabled={resource.loading}
+          className={primaryButton}
+        >
+          <RefreshCw size={17} />
 
-        </h1>
+          Refresh
+        </button>
 
-        <p className="mt-2 text-sm text-[#6B7280]">
+      </PageHeader>
 
-          Track learner progress, driving skills, fees and licences.
+      {/* STATISTICS */}
 
-        </p>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
-      </Motion.div>
-
-      {/* SUMMARY CARDS */}
-
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
-        <SummaryCard
-          label="Total learners"
-          value={learners.length}
+        <StatCard
+          title="Enrolled learners"
+          value={resource.data ? uniqueLearners : null}
           icon={UsersRound}
-          index={0}
         />
 
-        <SummaryCard
-          label="In training"
-          value={activeLearners}
-          icon={CarFront}
-          index={1}
-        />
-
-        <SummaryCard
-          label="Completed"
-          value={completedLearners}
-          icon={GraduationCap}
-          tone="success"
-          index={2}
-        />
-
-        <SummaryCard
-          label="Payment due"
-          value={pendingPayments}
-          icon={Wallet}
-          tone={
-            pendingPayments > 0
-              ? "warning"
-              : "neutral"
+        <StatCard
+          title="Active enrollments"
+          value={
+            resource.data
+              ? enrollments.filter(
+                  (item) => item.status === "active"
+                ).length
+              : null
           }
-          index={3}
+          icon={BookOpen}
         />
 
-      </section>
+        <StatCard
+          title="Completed enrollments"
+          value={
+            resource.data
+              ? enrollments.filter(
+                  (item) => item.status === "completed"
+                ).length
+              : null
+          }
+          icon={GraduationCap}
+        />
+
+        <StatCard
+          title="Accounts with dues"
+          value={
+            resource.data
+              ? enrollments.filter(
+                  (item) =>
+                    item.status !== "cancelled" &&
+                    getDuePaise(item) > 0
+                ).length
+              : null
+          }
+          icon={Wallet}
+        />
+
+      </div>
 
       {/* SEARCH AND FILTERS */}
 
-      <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm">
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 lg:flex-row">
 
-        {/* SEARCH */}
-
-        <div className="group relative min-w-[200px] flex-1">
+        <div className="relative flex-1">
 
           <Search
-            size={18}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] group-focus-within:text-[#16181D]"
+            size={19}
+            className="pointer-events-none absolute left-3 top-3 text-[#9CA3AF]"
           />
 
           <input
             type="search"
+            aria-label="Search enrolled learners"
             value={search}
-            onChange={(event) =>
-              setSearch(event.target.value)
-            }
-            placeholder="Search learners..."
-            aria-label="Search learners"
-            className="h-11 w-full rounded-xl border border-[#E5E7EB] pl-10 pr-3 text-sm outline-none transition-all duration-200 focus:border-[#FFB800] focus:ring-4 focus:ring-[#FFB800]/10"
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+            placeholder="Search learners, phone or enrollment"
+            className={`${inputClass} pl-10`}
           />
 
         </div>
 
-        {/* COURSE FILTER */}
-
         <select
+          aria-label="Filter course"
           value={courseFilter}
-          aria-label="Filter by course"
-          onChange={(event) =>
-            setCourseFilter(event.target.value)
-          }
-          className="h-11 max-w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm outline-none focus:border-[#FFB800]"
+          onChange={(event) => {
+            setCourseFilter(event.target.value);
+            setPage(1);
+          }}
+          className={`${inputClass} lg:max-w-[200px]`}
         >
 
-          <option value="all">
+          <option value="all">All courses</option>
 
-            All courses
-
-          </option>
-
-          {data.courses.map((course) => (
-
-            <option
-              key={course.id}
-              value={course.id}
-            >
-
-              {course.name}
-
+          {courseNames.map((name) => (
+            <option key={name} value={name}>
+              {name}
             </option>
-
           ))}
 
         </select>
 
-        {/* STATUS FILTER */}
-
         <select
-          value={statusFilter}
-          aria-label="Filter by learner status"
-          onChange={(event) =>
-            setStatusFilter(event.target.value)
-          }
-          className="h-11 max-w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm outline-none focus:border-[#FFB800]"
+          aria-label="Filter enrollment status"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setPage(1);
+          }}
+          className={`${inputClass} lg:max-w-[190px]`}
         >
 
-          <option value="all">
+          <option value="all">All statuses</option>
 
-            All statuses
-
-          </option>
-
-          <option value="training">
-
-            In training
-
-          </option>
-
-          <option value="completed">
-
-            Completed
-
-          </option>
-
-          <option value="payment-due">
-
-            Payment due
-
-          </option>
-
-          <option value="licence-alert">
-
-            Licence alert
-
-          </option>
+          {ENROLLMENT_STATUSES.map((item) => (
+            <option
+              key={item.value}
+              value={item.value}
+            >
+              {item.label}
+            </option>
+          ))}
 
         </select>
 
-        {(search ||
-          courseFilter !== "all" ||
-          statusFilter !== "all") && (
+      </div>
 
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold text-[#6B7280] hover:text-[#16181D]"
+      <p className="text-xs text-[#6B7280]">
+        Each card represents one enrollment. A learner can
+        be enrolled in more than one course.
+      </p>
+
+      {/* LIVE DATA */}
+
+      {resource.error ? (
+        <ErrorState
+          message={resource.error}
+          onRetry={resource.refresh}
+        />
+      ) : resource.loading ? (
+        <LoadingCards />
+      ) : visible.length === 0 ? (
+        <EmptyState
+          title="No enrollments found"
+          description="Complete an admission from the Enquiries module, or change your search filters."
+        >
+
+          <Link
+            to="/enquiries"
+            className={primaryButton}
           >
+            Manage admissions
+          </Link>
 
-            <X size={14} />
+        </EmptyState>
+      ) : (
+        <>
 
-            Clear filters
+          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
 
-          </button>
-
-        )}
-
-      </section>
-
-      {/* RESULT COUNT */}
-
-      <div className="flex items-center justify-between gap-3">
-
-        <p
-          role="status"
-          className="text-sm text-[#6B7280]"
-        >
-
-          Showing{" "}
-
-          <span className="font-semibold text-[#16181D]">
-
-            {filteredLearners.length}
-
-          </span>
-
-          {" "}of {learners.length} learners
-
-        </p>
-
-      </div>
-
-      {/* ANIMATED LEARNER CARDS */}
-
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-
-        <AnimatePresence>
-
-          {filteredLearners.map(
-            (learner, index) => (
-
+            {visible.map((enrollment) => (
               <LearnerCard
-                key={learner.id}
-                learner={learner}
-                index={index}
-                onClick={() =>
-                  setSelectedLearnerId(
-                    learner.id
-                  )
-                }
+                key={enrollment.id}
+                enrollment={enrollment}
+                onSelect={(item) => setSelected(item.id)}
               />
-
-            )
-          )}
-
-        </AnimatePresence>
-
-      </div>
-
-      {/* EMPTY SEARCH STATE */}
-
-      {filteredLearners.length === 0 && (
-
-        <Motion.div
-          initial={
-            reduceMotion
-              ? false
-              : { opacity: 0, y: 8 }
-          }
-          animate={{
-            opacity: 1,
-            y: 0,
-          }}
-          transition={{
-            duration: 0.2,
-          }}
-          className="flex flex-col items-center rounded-2xl border border-[#E5E7EB] bg-white p-10 text-center"
-        >
-
-          <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[#F3F4F6]">
-
-            <Search
-              size={24}
-              className="text-[#9CA3AF]"
-            />
+            ))}
 
           </div>
 
-          <h3 className="mt-4 font-heading text-lg font-bold">
+          <Pagination
+            page={currentPage}
+            totalPages={totalPages}
+            onChange={setPage}
+          />
 
-            No learners found
-
-          </h3>
-
-          <p className="mt-2 text-sm text-[#6B7280]">
-
-            Try changing your search or filters.
-
-          </p>
-
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="mt-5 rounded-xl bg-[#FFB800] px-4 py-2.5 text-sm font-semibold"
-          >
-
-            Clear filters
-
-          </button>
-
-        </Motion.div>
-
+        </>
       )}
 
-      {/* LEARNER PROFILE MODAL */}
+      {/* LEARNER DETAILS */}
 
-      {selectedLearner && (
-
+      {profileEnrollment && (
         <LearnerProfile
-          learner={selectedLearner}
-          onClose={() =>
-            setSelectedLearnerId(null)
-          }
+          key={profileEnrollment.id}
+          enrollment={profileEnrollment}
+          onClose={() => setSelected(null)}
         />
-
       )}
 
-    </div>
+    </AnimatedPage>
   );
 }

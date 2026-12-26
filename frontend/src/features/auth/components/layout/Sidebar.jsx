@@ -19,6 +19,7 @@ import {
   ContactRound,
   LayoutDashboard,
   UsersRound,
+  UserRoundCog,
   Wallet,
   LogOut,
   PanelLeftClose,
@@ -64,6 +65,11 @@ const navigation = [
     icon: UsersRound,
   },
   {
+    label: "Instructors",
+    to: "/instructors",
+    icon: UserRoundCog,
+  },
+  {
     label: "Licence",
     to: "/licence",
     icon: ContactRound,
@@ -79,10 +85,6 @@ const navigation = [
     icon: Wallet,
   },
 ];
-
-// =====================================
-// HELPER
-// =====================================
 
 function getInitials(name) {
   return name
@@ -142,8 +144,10 @@ function NavigationItem({
           }`
         }
       >
+
         {({ isActive }) => (
           <>
+
             {isActive && (
               reduceMotion ? (
                 <span className="absolute inset-0 -z-10 rounded-xl border border-white/10 bg-white/10" />
@@ -188,8 +192,10 @@ function NavigationItem({
             {isActive && !collapsed && (
               <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[#FFB800]" />
             )}
+
           </>
         )}
+
       </NavLink>
 
     </Motion.div>
@@ -223,13 +229,9 @@ export default function Sidebar({
     : "Collapse sidebar";
 
   return (
-    <aside
-      className={`relative flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto bg-[#16181D] py-6 text-white ${
-        collapsed ? "px-3" : "px-4"
-      }`}
-    >
-
-      {/* BACKGROUND HIGHLIGHT */}
+    <aside className={`relative flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto bg-[#16181D] py-6 text-white ${
+      collapsed ? "px-3" : "px-4"
+    }`}>
 
       <div
         aria-hidden="true"
@@ -239,13 +241,11 @@ export default function Sidebar({
       {/* LOGO */}
 
       {showLogo && (
-        <div
-          className={`relative mb-8 flex h-14 shrink-0 items-center ${
-            collapsed
-              ? "justify-center"
-              : "px-2"
-          }`}
-        >
+        <div className={`relative mb-8 flex h-14 shrink-0 items-center ${
+          collapsed
+            ? "justify-center"
+            : "px-2"
+        }`}>
 
           <FirstGearLogo
             size={collapsed ? 42 : 44}
@@ -256,7 +256,7 @@ export default function Sidebar({
         </div>
       )}
 
-      {/* COLLAPSE / EXPAND */}
+      {/* COLLAPSE BUTTON */}
 
       {onToggleCollapse && (
         <Motion.button
@@ -306,6 +306,7 @@ export default function Sidebar({
         id={menuId}
         aria-label="Main navigation"
       >
+
         <LayoutGroup id={menuId}>
 
           <div className="space-y-1.5">
@@ -322,11 +323,13 @@ export default function Sidebar({
           </div>
 
         </LayoutGroup>
+
       </nav>
 
       {/* OWNER PROFILE */}
 
       <div className="mt-auto pt-8">
+
         <div className="border-t border-white/10 pt-5">
 
           <Motion.div
@@ -412,6 +415,7 @@ export default function Sidebar({
           </Link>
 
         </div>
+
       </div>
 
     </aside>

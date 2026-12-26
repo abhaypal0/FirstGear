@@ -15,10 +15,8 @@ import {
   useLocation,
 } from "react-router-dom";
 
-// PUBLIC PAGE
 import LandingPage from "./features/landing/pages/LandingPage.jsx";
 
-// AUTHENTICATION
 import Login from "./features/auth/pages/Login.jsx";
 import Register from "./features/auth/pages/Register.jsx";
 
@@ -29,10 +27,10 @@ import {
   logoutOwner,
 } from "./features/auth/services/api.js";
 
-// APPLICATION LAYOUT
 import AppLayout from "./features/auth/components/layout/AppLayout.jsx";
 
 // DASHBOARD PAGES
+
 import OwnerDashboard from "./features/dashboard/pages/OwnerDashboard.jsx";
 import Courses from "./features/dashboard/pages/Courses.jsx";
 import Enquiries from "./features/dashboard/pages/Enquiries.jsx";
@@ -40,19 +38,26 @@ import Timetable from "./features/dashboard/pages/Timetable.jsx";
 import Learners from "./features/dashboard/pages/Learners.jsx";
 import LicenceTracker from "./features/dashboard/pages/LicenceTracker.jsx";
 import Vehicles from "./features/dashboard/pages/Vehicles.jsx";
+import Instructors from "./features/dashboard/pages/Instructors.jsx";
 import Payments from "./features/dashboard/pages/Payments.jsx";
 
 // =====================================
 // SESSION STATUS
 // =====================================
 
-function SessionStatus({ status, error, onRetry }) {
+function SessionStatus({
+  status,
+  error,
+  onRetry,
+}) {
   return (
     <div className="grid min-h-dvh place-items-center bg-[#F8F9FB] px-5 text-[#16181D]">
+
       <div className="w-full max-w-md rounded-3xl border border-[#E5E7EB] bg-white p-8 text-center shadow-sm">
 
         {status === "checking" ? (
           <>
+
             <div
               aria-hidden="true"
               className="mx-auto h-10 w-10 rounded-full border-4 border-[#E5E7EB] border-t-[#FFB800] motion-safe:animate-spin"
@@ -68,9 +73,11 @@ function SessionStatus({ status, error, onRetry }) {
             <p className="mt-2 text-sm text-[#6B7280]">
               Connecting to FirstGear...
             </p>
+
           </>
         ) : (
           <>
+
             <h1 className="font-heading text-xl font-bold">
               Unable to verify session
             </h1>
@@ -96,10 +103,12 @@ function SessionStatus({ status, error, onRetry }) {
             >
               Return to homepage
             </Link>
+
           </>
         )}
 
       </div>
+
     </div>
   );
 }
@@ -108,7 +117,11 @@ function SessionStatus({ status, error, onRetry }) {
 // PROTECTED ROUTE
 // =====================================
 
-function ProtectedRoute({ status, error, onRetry }) {
+function ProtectedRoute({
+  status,
+  error,
+  onRetry,
+}) {
   if (status !== "ready") {
     return (
       <SessionStatus
@@ -127,7 +140,7 @@ function ProtectedRoute({ status, error, onRetry }) {
 }
 
 // =====================================
-// PUBLIC AUTHENTICATION ROUTE
+// PUBLIC AUTH ROUTE
 // =====================================
 
 function PublicRoute({
@@ -154,7 +167,7 @@ function PublicRoute({
 }
 
 // =====================================
-// DATA MODE INFORMATION
+// DATA MODE NOTICE
 // =====================================
 
 function DashboardDataNotice() {
@@ -163,13 +176,16 @@ function DashboardDataNotice() {
   const liveModules = [
     "/courses",
     "/enquiries",
+    "/learners",
+    "/payments",
+    "/vehicles",
+    "/instructors",
   ];
-
-  const isLiveModule = liveModules.includes(pathname);
 
   return (
     <>
-      {USE_LIVE_AUTH && !isLiveModule && (
+
+      {USE_LIVE_AUTH && !liveModules.includes(pathname) && (
         <div className="mb-5 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-xs leading-5 text-[#6B7280]">
 
           <strong className="text-[#16181D]">
@@ -178,19 +194,21 @@ function DashboardDataNotice() {
 
           {" "}
 
-          Courses, enquiries and admissions use the live backend.
+          Courses, enquiries, admissions, learners, payments,
+          vehicles and instructors use the live backend.
           This module currently uses demo data.
 
         </div>
       )}
 
       <Outlet />
+
     </>
   );
 }
 
 // =====================================
-// LOGOUT PAGE
+// LOGOUT
 // =====================================
 
 function LogoutPage() {
@@ -227,14 +245,17 @@ function LogoutPage() {
     return () => {
       active = false;
     };
+
   }, [navigate]);
 
   return (
     <div className="grid min-h-dvh place-items-center bg-[#F8F9FB] px-5">
+
       <div className="w-full max-w-sm rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center">
 
         {error ? (
           <>
+
             <p
               role="alert"
               className="text-sm text-[#E5484D]"
@@ -249,6 +270,7 @@ function LogoutPage() {
             >
               Retry logout
             </button>
+
           </>
         ) : (
           <p
@@ -260,6 +282,7 @@ function LogoutPage() {
         )}
 
       </div>
+
     </div>
   );
 }
@@ -304,6 +327,7 @@ export default function App() {
     return () => {
       controller.abort();
     };
+
   }, [requestVersion]);
 
   function retrySession() {
@@ -317,16 +341,13 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <Routes>
 
-        {/* PUBLIC LANDING PAGE */}
+      <Routes>
 
         <Route
           path="/"
           element={<LandingPage />}
         />
-
-        {/* LOGIN */}
 
         <Route
           path="/login"
@@ -341,8 +362,6 @@ export default function App() {
           }
         />
 
-        {/* REGISTRATION */}
-
         <Route
           path="/register"
           element={
@@ -355,8 +374,6 @@ export default function App() {
             </PublicRoute>
           }
         />
-
-        {/* LOGOUT */}
 
         <Route
           path="/logout"
@@ -373,7 +390,7 @@ export default function App() {
           }
         />
 
-        {/* PROTECTED APPLICATION ROUTES */}
+        {/* PROTECTED APPLICATION */}
 
         <Route
           element={
@@ -384,6 +401,7 @@ export default function App() {
             />
           }
         >
+
           <Route element={<AppLayout />}>
 
             <Route element={<DashboardDataNotice />}>
@@ -414,6 +432,11 @@ export default function App() {
               />
 
               <Route
+                path="/instructors"
+                element={<Instructors />}
+              />
+
+              <Route
                 path="/licence"
                 element={<LicenceTracker />}
               />
@@ -431,9 +454,8 @@ export default function App() {
             </Route>
 
           </Route>
-        </Route>
 
-        {/* UNKNOWN ROUTES */}
+        </Route>
 
         <Route
           path="*"
@@ -441,6 +463,7 @@ export default function App() {
         />
 
       </Routes>
+
     </BrowserRouter>
   );
 }

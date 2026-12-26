@@ -1,249 +1,755 @@
 import {
+  useCallback,
   useMemo,
   useState,
 } from "react";
 
-import { Link } from "react-router-dom";
-
 import {
   motion as Motion,
-  AnimatePresence,
   useReducedMotion,
 } from "motion/react";
 
 import {
-  CarFront,
   Bike,
-  Search,
-  Wrench,
-  ShieldCheck,
-  CalendarDays,
+  CarFront,
+  CircleCheck,
   CircleAlert,
-  CheckCircle2,
-  SlidersHorizontal,
-  ArrowUpRight,
-  X,
-  RotateCcw,
-  AlertTriangle,
-  Clock3,
   Gauge,
-  ChevronDown,
+  Wrench,
+  CalendarDays,
+  Plus,
+  Search,
+  RefreshCw,
+  Pencil,
+  Power,
+  FileText,
+  AlertTriangle,
 } from "lucide-react";
 
+import useApiResource from "../hooks/useApiResource.js";
+
 import {
-  getFleet,
-  getFleetStats,
+  formatDate,
+  formatMoney,
+} from "../services/admissionsApi.js";
+
+import {
+  VEHICLE_STATUSES,
+  FUEL_TYPES,
+  MAINTENANCE_TYPES,
+  labelOf,
+  dateInputValue,
+  daysRemaining,
+  getVehicles,
+  getVehicleStats,
+  getVehicleDetails,
+  saveVehicle,
   updateVehicleStatus,
-} from "../services/fleetApi.js";
+  updateOdometer,
+  addMaintenance,
+  reportVehicleBreakdown,
+} from "../services/fleetManagementApi.js";
+
+import {
+  AnimatedPage,
+  PageHeader,
+  StatCard,
+  StatusBadge,
+  Field,
+  ErrorState,
+  SuccessNotice,
+  LoadingCards,
+  EmptyState,
+  FormDialog,
+  inputClass,
+  primaryButton,
+  secondaryButton,
+} from "../components/AdmissionUI.jsx";
+
+import {
+  DetailsDialog,
+} from "../components/EnrollmentUI.jsx";
 
 // =====================================
-// CONSTANTS
+// SELECT FIELD
 // =====================================
 
-const STATUS_CONFIG = {
-  available: {
-    label: "Available",
-    className:
-      "bg-[#1FA971]/10 text-[#1FA971]",
-  },
-
-  maintenance: {
-    label: "Maintenance",
-    className:
-      "bg-[#E5484D]/10 text-[#E5484D]",
-  },
-
-  breakdown: {
-    label: "Breakdown",
-    className:
-      "bg-[#E5484D]/10 text-[#E5484D]",
-  },
-};
-
-const TYPE_FILTERS = [
-  { value: "all", label: "All vehicles" },
-  { value: "car", label: "Cars" },
-  { value: "scooter", label: "Scooters" },
-];
-
-const STATUS_FILTERS = [
-  { value: "all", label: "All statuses" },
-  { value: "available", label: "Available" },
-  { value: "maintenance", label: "Maintenance" },
-  { value: "breakdown", label: "Breakdown" },
-  { value: "alerts", label: "Due / expiry alerts" },
-];
-
-// =====================================
-// FORMATTING HELPERS
-// =====================================
-
-function formatDate(date) {
-  if (!date) return "Not recorded";
-
-  const parsed = new Date(`${date}T00:00:00`);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return "Not recorded";
-  }
-
-  return parsed.toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function remainingLabel(days) {
-  if (days === null) return "Not recorded";
-
-  if (days < 0) {
-    return `${Math.abs(days)} days overdue`;
-  }
-
-  if (days === 0) return "Due today";
-
-  if (days === 1) return "1 day left";
-
-  return `${days} days left`;
-}
-
-// =====================================
-// ANIMATED STAT CARD
-// =====================================
-
-function StatCard({
-  title,
+function SelectField({
+  label,
   value,
-  description,
-  icon: Icon,
-  tone = "neutral",
+  options,
+  onChange,
+  disabled,
 }) {
-  const reduceMotion = useReducedMotion();
+  return (
+    <Field label={label}>
 
-  const styles = {
-    neutral: "bg-[#F1F2F4] text-[#16181D]",
-    success: "bg-[#1FA971]/10 text-[#1FA971]",
-    warning: "bg-[#E5484D]/10 text-[#E5484D]",
-  };
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+        className={inputClass}
+      >
+
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {labelOf(option)}
+          </option>
+        ))}
+
+      </select>
+
+    </Field>
+  );
+}
+
+// =====================================
+// VEHICLE FORM
+// =====================================
+
+function VehicleEditor({
+  vehicle,
+  onClose,
+  onSuccess,
+}) {
+  const [form, setForm] = useState({
+    registrationNumber: vehicle?.registrationNumber || "",
+    brand: vehicle?.brand || "",
+    model: vehicle?.model || "",
+    vehicleType: vehicle?.vehicleType || "car",
+
+    manufacturingYear:
+      vehicle?.manufacturingYear || new Date().getFullYear(),
+
+    transmission: vehicle?.transmission || "manual",
+    fuelType: vehicle?.fuelType || "petrol",
+    color: vehicle?.color || "",
+
+    insurancePolicy: vehicle?.insurance?.policyNumber || "",
+    insuranceExpiry: dateInputValue(vehicle?.insurance?.expiryDate),
+
+    pucNumber: vehicle?.puc?.certificateNumber || "",
+    pucExpiry: dateInputValue(vehicle?.puc?.expiryDate),
+
+    fitnessNumber: vehicle?.fitnessCertificate?.certificateNumber || "",
+    fitnessExpiry: dateInputValue(vehicle?.fitnessCertificate?.expiryDate),
+
+    odometerReading: vehicle?.odometerReading ?? 0,
+
+    hasDualControls: Boolean(vehicle?.hasDualControls),
+  });
+
+  function change(key, value) {
+    setForm((previous) => ({
+      ...previous,
+      [key]: value,
+    }));
+  }
 
   return (
-    <Motion.div
-      initial={
-        reduceMotion
-          ? false
-          : { opacity: 0, y: 12 }
-      }
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={
-        reduceMotion ? undefined : { y: -3 }
-      }
-      transition={{ duration: 0.22 }}
-      className="rounded-2xl border border-[#E8EAED] bg-white p-5 shadow-sm"
+    <FormDialog
+      title={vehicle ? "Edit vehicle" : "Add vehicle"}
+      description="Manage vehicle specifications and documentation."
+      submitLabel={vehicle ? "Save changes" : "Create vehicle"}
+      onClose={onClose}
+      onSubmit={() => saveVehicle(form, vehicle?.id)}
+      onSuccess={onSuccess}
     >
-      <div className="flex items-start justify-between gap-4">
 
-        <p className="text-sm font-medium text-[#6B7280]">
-          {title}
+      <Field label="Registration number">
+        <input
+          required
+          value={form.registrationNumber}
+          onChange={(event) =>
+            change("registrationNumber", event.target.value.toUpperCase())
+          }
+          placeholder="MH12AB1234"
+          className={inputClass}
+        />
+      </Field>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+
+        <Field label="Brand">
+          <input
+            required
+            value={form.brand}
+            onChange={(event) =>
+              change("brand", event.target.value)
+            }
+            placeholder="Maruti Suzuki"
+            className={inputClass}
+          />
+        </Field>
+
+        <Field label="Model">
+          <input
+            required
+            value={form.model}
+            onChange={(event) =>
+              change("model", event.target.value)
+            }
+            placeholder="Swift"
+            className={inputClass}
+          />
+        </Field>
+
+        <SelectField
+          label="Vehicle type"
+          value={form.vehicleType}
+          options={["car", "scooter"]}
+          disabled={Boolean(vehicle)}
+          onChange={(value) => {
+            setForm((previous) => ({
+              ...previous,
+              vehicleType: value,
+              hasDualControls:
+                value === "car" && previous.hasDualControls,
+            }));
+          }}
+        />
+
+        <Field label="Manufacturing year">
+          <input
+            type="number"
+            required
+            min="1900"
+            max={new Date().getFullYear() + 1}
+            step="1"
+            value={form.manufacturingYear}
+            onChange={(event) =>
+              change("manufacturingYear", event.target.value)
+            }
+            className={inputClass}
+          />
+        </Field>
+
+        <SelectField
+          label="Transmission"
+          value={form.transmission}
+          options={["manual", "automatic"]}
+          onChange={(value) => change("transmission", value)}
+        />
+
+        <SelectField
+          label="Fuel type"
+          value={form.fuelType}
+          options={FUEL_TYPES}
+          onChange={(value) => change("fuelType", value)}
+        />
+
+        <Field label="Colour">
+          <input
+            value={form.color}
+            onChange={(event) =>
+              change("color", event.target.value)
+            }
+            placeholder="White"
+            className={inputClass}
+          />
+        </Field>
+
+        {!vehicle && (
+          <Field label="Current odometer (km)">
+            <input
+              type="number"
+              min="0"
+              step="0.1"
+              required
+              value={form.odometerReading}
+              onChange={(event) =>
+                change("odometerReading", event.target.value)
+              }
+              className={inputClass}
+            />
+          </Field>
+        )}
+
+      </div>
+
+      {form.vehicleType === "car" && (
+        <label className="flex items-center gap-3 rounded-xl border border-[#E5E7EB] p-3 text-sm">
+
+          <input
+            type="checkbox"
+            checked={form.hasDualControls}
+            onChange={(event) =>
+              change("hasDualControls", event.target.checked)
+            }
+            className="h-4 w-4 accent-[#FFB800]"
+          />
+
+          Vehicle has instructor dual controls
+
+        </label>
+      )}
+
+      {/* INSURANCE */}
+
+      <div className="space-y-4 border-t border-[#E5E7EB] pt-4">
+
+        <h3 className="font-heading font-semibold">
+          Insurance
+        </h3>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+
+          <Field label="Policy number">
+            <input
+              required
+              value={form.insurancePolicy}
+              onChange={(event) =>
+                change("insurancePolicy", event.target.value)
+              }
+              className={inputClass}
+            />
+          </Field>
+
+          <Field label="Expiry date">
+            <input
+              type="date"
+              required
+              value={form.insuranceExpiry}
+              onChange={(event) =>
+                change("insuranceExpiry", event.target.value)
+              }
+              className={inputClass}
+            />
+          </Field>
+
+        </div>
+
+      </div>
+
+      {/* PUC */}
+
+      <div className="space-y-4 border-t border-[#E5E7EB] pt-4">
+
+        <h3 className="font-heading font-semibold">
+          PUC certificate
+        </h3>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+
+          <Field label="Certificate number">
+            <input
+              value={form.pucNumber}
+              onChange={(event) =>
+                change("pucNumber", event.target.value)
+              }
+              className={inputClass}
+            />
+          </Field>
+
+          <Field label="Expiry date">
+            <input
+              type="date"
+              required={form.fuelType !== "electric"}
+              value={form.pucExpiry}
+              onChange={(event) =>
+                change("pucExpiry", event.target.value)
+              }
+              className={inputClass}
+            />
+          </Field>
+
+        </div>
+
+        {form.fuelType === "electric" && (
+          <p className="text-xs text-[#6B7280]">
+            PUC expiry is optional for electric vehicles.
+          </p>
+        )}
+
+      </div>
+
+      {/* FITNESS CERTIFICATE */}
+
+      <div className="space-y-4 border-t border-[#E5E7EB] pt-4">
+
+        <h3 className="font-heading font-semibold">
+          Fitness certificate
+        </h3>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+
+          <Field label="Certificate number">
+            <input
+              value={form.fitnessNumber}
+              onChange={(event) =>
+                change("fitnessNumber", event.target.value)
+              }
+              className={inputClass}
+            />
+          </Field>
+
+          <Field label="Expiry date">
+            <input
+              type="date"
+              value={form.fitnessExpiry}
+              onChange={(event) =>
+                change("fitnessExpiry", event.target.value)
+              }
+              className={inputClass}
+            />
+          </Field>
+
+        </div>
+
+      </div>
+
+    </FormDialog>
+  );
+}
+
+// =====================================
+// VEHICLE STATUS FORM
+// =====================================
+
+function VehicleStatusEditor({
+  vehicle,
+  onClose,
+  onSuccess,
+}) {
+  const [status, setStatus] = useState(
+    vehicle.status === "breakdown"
+      ? "maintenance"
+      : vehicle.status
+  );
+
+  const [confirmed, setConfirmed] = useState(false);
+
+  return (
+    <FormDialog
+      title="Update vehicle status"
+      description={vehicle.registrationNumber}
+      onClose={onClose}
+      submitLabel="Update status"
+      onSubmit={() =>
+        updateVehicleStatus(vehicle.id, status)
+      }
+      onSuccess={onSuccess}
+    >
+
+      <SelectField
+        label="Vehicle status"
+        value={status}
+        options={["active", "maintenance", "inactive"]}
+        onChange={(value) => {
+          setStatus(value);
+          setConfirmed(false);
+        }}
+      />
+
+      {status === "active" && (
+        <label className="flex items-start gap-3 rounded-xl border border-[#E5E7EB] p-3 text-sm">
+
+          <input
+            type="checkbox"
+            required
+            checked={confirmed}
+            onChange={(event) =>
+              setConfirmed(event.target.checked)
+            }
+            className="mt-1 h-4 w-4 accent-[#FFB800]"
+          />
+
+          I confirm this vehicle is ready for training and
+          any required repairs have been completed.
+
+        </label>
+      )}
+
+      <p className="text-xs leading-6 text-[#6B7280]">
+        The backend checks document expiry before activation.
+        Changing maintenance or inactive status does not
+        automatically recover already scheduled lessons.
+      </p>
+
+    </FormDialog>
+  );
+}
+
+// =====================================
+// BREAKDOWN FORM
+// =====================================
+
+function BreakdownEditor({
+  vehicle,
+  onClose,
+  onSuccess,
+}) {
+  const [reason, setReason] = useState("");
+
+  return (
+    <FormDialog
+      title="Report breakdown"
+      description={`${vehicle.brand} ${vehicle.model} — ${vehicle.registrationNumber}`}
+      onClose={onClose}
+      submitLabel="Report breakdown"
+      onSubmit={() =>
+        reportVehicleBreakdown(vehicle.id, reason)
+      }
+      onSuccess={onSuccess}
+    >
+
+      <div className="flex items-start gap-3 rounded-xl bg-[#E5484D]/10 p-4 text-sm text-[#E5484D]">
+
+        <AlertTriangle
+          size={21}
+          className="shrink-0"
+        />
+
+        <p>
+          This marks the vehicle unavailable and triggers
+          the backend's recovery process for affected lessons.
         </p>
 
-        <div
-          className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${styles[tone]}`}
-        >
-          <Icon size={21} strokeWidth={1.8} />
-        </div>
-
       </div>
 
-      <Motion.p
-        key={value}
-        initial={
-          reduceMotion
-            ? false
-            : { opacity: 0.4, y: 7 }
-        }
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2 }}
-        className="mt-1 font-heading text-4xl font-bold tracking-tight text-[#16181D]"
-      >
-        {value}
-      </Motion.p>
+      <Field label="Breakdown reason">
 
-      <p className="mt-2 text-xs text-[#6B7280]">
-        {description}
+        <textarea
+          rows={4}
+          required
+          maxLength={500}
+          value={reason}
+          onChange={(event) =>
+            setReason(event.target.value)
+          }
+          placeholder="Describe the actual mechanical problem"
+          className={inputClass}
+        />
+
+      </Field>
+
+      <p className="text-xs leading-5 text-[#6B7280]">
+        If the request fails after submission, refresh the fleet
+        before retrying. The vehicle status may already have changed.
       </p>
-    </Motion.div>
+
+    </FormDialog>
   );
 }
 
 // =====================================
-// VEHICLE STATUS BADGE
+// ODOMETER FORM
 // =====================================
 
-function StatusBadge({ status }) {
-  const config = STATUS_CONFIG[status] || {
-    label: "Unknown",
-    className: "bg-[#F3F4F6] text-[#6B7280]",
-  };
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold ${config.className}`}
-    >
-      <span className="h-1.5 w-1.5 rounded-full bg-current" />
-
-      {config.label}
-    </span>
-  );
-}
-
-// =====================================
-// SERVICE / INSURANCE INFORMATION
-// =====================================
-
-function DateInfo({
-  icon: Icon,
-  title,
-  date,
-  days,
-  warning,
+function OdometerEditor({
+  vehicle,
+  onClose,
+  onSuccess,
 }) {
+  const [reading, setReading] = useState(
+    String(vehicle.odometerReading || 0)
+  );
+
   return (
-    <div className="flex items-center justify-between gap-3">
+    <FormDialog
+      title="Update odometer"
+      description={vehicle.registrationNumber}
+      submitLabel="Save reading"
+      onClose={onClose}
+      onSubmit={() => updateOdometer(vehicle, reading)}
+      onSuccess={onSuccess}
+    >
 
-      <div className="flex items-center gap-3">
+      <p className="text-sm text-[#6B7280]">
+        Previous reading:{" "}
+        <strong className="text-[#16181D]">
+          {Number(vehicle.odometerReading || 0).toLocaleString("en-IN")} km
+        </strong>
+      </p>
 
-        <div
-          className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
-            warning
-              ? "bg-[#E5484D]/10 text-[#E5484D]"
-              : "bg-[#F3F4F6] text-[#6B7280]"
-          }`}
-        >
-          <Icon size={18} />
-        </div>
+      <Field label="New reading (km)">
 
-        <div>
-          <p className="text-xs text-[#6B7280]">
-            {title}
-          </p>
+        <input
+          type="number"
+          required
+          min={vehicle.odometerReading || 0}
+          step="0.1"
+          value={reading}
+          onChange={(event) =>
+            setReading(event.target.value)
+          }
+          className={inputClass}
+        />
 
-          <p className="mt-0.5 text-sm font-semibold text-[#16181D]">
-            {formatDate(date)}
-          </p>
-        </div>
+      </Field>
+
+    </FormDialog>
+  );
+}
+
+// =====================================
+// MAINTENANCE FORM
+// =====================================
+
+function MaintenanceEditor({
+  vehicle,
+  onClose,
+  onSuccess,
+}) {
+  const [form, setForm] = useState({
+    type: "regular_service",
+    description: "",
+    cost: "0",
+    serviceDate: dateInputValue(new Date()),
+    nextServiceDate: "",
+  });
+
+  function change(key, value) {
+    setForm((previous) => ({
+      ...previous,
+      [key]: value,
+    }));
+  }
+
+  return (
+    <FormDialog
+      title="Add maintenance record"
+      description={vehicle.registrationNumber}
+      submitLabel="Save maintenance"
+      onClose={onClose}
+      onSubmit={() => addMaintenance(vehicle.id, form)}
+      onSuccess={onSuccess}
+    >
+
+      <SelectField
+        label="Maintenance type"
+        value={form.type}
+        options={MAINTENANCE_TYPES}
+        onChange={(value) => change("type", value)}
+      />
+
+      <Field label="Description">
+
+        <textarea
+          required
+          rows={3}
+          value={form.description}
+          onChange={(event) =>
+            change("description", event.target.value)
+          }
+          placeholder="Oil change, brake service, tyre replacement"
+          className={inputClass}
+        />
+
+      </Field>
+
+      <Field label="Maintenance cost (Rs)">
+
+        <input
+          type="number"
+          min="0"
+          step="0.01"
+          required
+          value={form.cost}
+          onChange={(event) =>
+            change("cost", event.target.value)
+          }
+          className={inputClass}
+        />
+
+      </Field>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+
+        <Field label="Service date">
+
+          <input
+            type="date"
+            required
+            value={form.serviceDate}
+            onChange={(event) =>
+              change("serviceDate", event.target.value)
+            }
+            className={inputClass}
+          />
+
+        </Field>
+
+        <Field label="Next service date">
+
+          <input
+            type="date"
+            value={form.nextServiceDate}
+            onChange={(event) =>
+              change("nextServiceDate", event.target.value)
+            }
+            className={inputClass}
+          />
+
+        </Field>
 
       </div>
 
-      <span
-        className={`text-right text-xs font-semibold ${
+      <p className="text-xs leading-6 text-[#6B7280]">
+        A maintenance record does not change the vehicle's
+        availability automatically. Update its status separately.
+      </p>
+
+    </FormDialog>
+  );
+}
+
+// =====================================
+// DOCUMENT EXPIRY
+// =====================================
+
+function DocumentDate({
+  label,
+  value,
+  expired = false,
+  notRequired = false,
+}) {
+  const remaining = daysRemaining(value);
+
+  const warning =
+    expired ||
+    (remaining !== null && remaining <= 15);
+
+  return (
+    <div className="flex items-start justify-between gap-3 py-2">
+
+      <span className="text-xs text-[#6B7280]">
+        {label}
+      </span>
+
+      <div className="text-right">
+
+        <p className={`text-xs font-semibold ${
           warning
             ? "text-[#E5484D]"
-            : "text-[#6B7280]"
-        }`}
-      >
-        {remainingLabel(days)}
-      </span>
+            : "text-[#16181D]"
+        }`}>
+
+          {notRequired
+            ? "Not required"
+            : value
+              ? formatDate(value)
+              : "Not recorded"}
+
+        </p>
+
+        {!notRequired && value && (
+          <p className={`mt-1 text-[11px] ${
+            warning
+              ? "text-[#E5484D]"
+              : "text-[#6B7280]"
+          }`}>
+            {expired || remaining < 0
+              ? "Expired"
+              : remaining === 0
+                ? "Due today"
+                : remaining !== null
+                  ? `${remaining} days remaining`
+                  : ""}
+          </p>
+        )}
+
+      </div>
 
     </div>
   );
@@ -255,413 +761,207 @@ function DateInfo({
 
 function VehicleCard({
   vehicle,
-  onStatusChange,
+  onAction,
+  onDetails,
 }) {
-  const reduceMotion = useReducedMotion();
+  const reduced = useReducedMotion();
 
-  const [nextStatus, setNextStatus] = useState(null);
+  const Icon =
+    vehicle.vehicleType === "scooter"
+      ? Bike
+      : CarFront;
 
-  const [showLessons, setShowLessons] = useState(false);
-
-  const isCar = vehicle.type === "car";
-
-  const isAvailable =
-    vehicle.status === "available";
-
-  const VehicleIcon = isCar ? CarFront : Bike;
-
-  function handleConfirm() {
-    if (!nextStatus) return;
-
-    onStatusChange(vehicle.id, nextStatus);
-
-    setNextStatus(null);
-  }
+  const documentsExpired = Boolean(
+    vehicle.isInsuranceExpired ||
+    vehicle.isPucExpired ||
+    vehicle.isFitnessExpired
+  );
 
   return (
     <Motion.article
       initial={
-        reduceMotion
+        reduced
           ? false
-          : { opacity: 0, y: 12 }
+          : { opacity: 0, y: 6 }
       }
-      animate={{ opacity: 1, y: 0 }}
+      animate={{
+        opacity: 1,
+        y: 0,
+      }}
       whileHover={
-        reduceMotion ? undefined : { y: -3 }
+        reduced
+          ? undefined
+          : { y: -3 }
       }
-      transition={{ duration: 0.22 }}
-      className="flex min-w-0 flex-col overflow-hidden rounded-3xl border border-[#E8EAED] bg-white shadow-sm transition-shadow hover:shadow-lg"
+      transition={{ duration: 0.2 }}
+      className="flex flex-col rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm"
     >
 
-      {/* VEHICLE VISUAL */}
+      {/* VEHICLE HEADER */}
 
-      <div className="relative flex h-36 items-center justify-center overflow-hidden bg-[#F4F5F7]">
+      <div className="flex items-start justify-between gap-3">
 
-        <div
-          aria-hidden="true"
-          className="absolute h-32 w-32 rounded-full border border-[#16181D]/5"
-        />
+        <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[#F3F4F6]">
+          <Icon size={30} strokeWidth={1.7} />
+        </div>
 
-        <div
-          aria-hidden="true"
-          className="absolute h-48 w-48 rounded-full border border-[#16181D]/5"
-        />
-
-        <div
-          aria-hidden="true"
-          className="absolute bottom-5 left-1/2 h-2 w-28 -translate-x-1/2 rounded-full bg-[#16181D]/10 blur-sm"
-        />
-
-        <Motion.div
-          whileHover={
-            reduceMotion
-              ? undefined
-              : {
-                  x: 8,
-                  scale: 1.06,
-                }
+        <StatusBadge
+          status={
+            vehicle.status === "breakdown"
+              ? "lost"
+              : vehicle.status
           }
-          transition={{ duration: 0.22 }}
-          className="relative text-[#343840]"
         >
-          <VehicleIcon
-            size={84}
-            strokeWidth={1.3}
-          />
-        </Motion.div>
-
-        <div className="absolute left-4 top-4 rounded-lg border border-white bg-white/90 px-3 py-1.5 text-xs font-bold text-[#16181D]">
-          {vehicle.id}
-        </div>
-
-        <div className="absolute right-4 top-4">
-          <StatusBadge status={vehicle.status} />
-        </div>
+          {labelOf(vehicle.status)}
+        </StatusBadge>
 
       </div>
 
-      {/* VEHICLE DETAILS */}
+      <h2 className="mt-5 font-heading text-lg font-bold">
+        {vehicle.brand} {vehicle.model}
+      </h2>
 
-      <div className="flex flex-1 flex-col p-5">
+      <p className="mt-1 font-mono text-sm font-semibold text-[#525866]">
+        {vehicle.registrationNumber}
+      </p>
 
-        <div className="flex items-start justify-between gap-3">
+      <p className="mt-3 text-xs text-[#6B7280]">
+        {labelOf(vehicle.transmission)}
+        {" · "}
+        {labelOf(vehicle.fuelType)}
+        {" · "}
+        {vehicle.manufacturingYear}
+      </p>
 
-          <div className="min-w-0">
+      {/* DOCUMENTS */}
 
-            <p className="text-xs font-medium text-[#6B7280]">
-              {vehicle.name}
-            </p>
+      <div className="my-4 divide-y divide-[#E5E7EB] rounded-xl bg-[#F8F9FB] px-4">
 
-            <h2 className="mt-1 font-heading text-lg font-bold leading-tight text-[#16181D]">
-              {vehicle.model}
-            </h2>
+        <DocumentDate
+          label="Insurance"
+          value={vehicle.insurance?.expiryDate}
+          expired={vehicle.isInsuranceExpired}
+        />
 
-          </div>
+        <DocumentDate
+          label="PUC"
+          value={vehicle.puc?.expiryDate}
+          expired={vehicle.isPucExpired}
+          notRequired={vehicle.fuelType === "electric"}
+        />
 
-          <span className="rounded-lg border border-[#E8EAED] px-2 py-1 text-[11px] font-medium capitalize text-[#6B7280]">
-            {vehicle.type}
-          </span>
+        <DocumentDate
+          label="Fitness"
+          value={vehicle.fitnessCertificate?.expiryDate}
+          expired={vehicle.isFitnessExpired}
+        />
 
-        </div>
+      </div>
 
-        {/* REGISTRATION NUMBER */}
+      {documentsExpired && (
+        <p className="mb-3 flex items-center gap-2 rounded-lg bg-[#E5484D]/10 p-2 text-xs font-medium text-[#E5484D]">
 
-        <div className="mt-4 inline-flex self-start rounded-lg border border-[#E0E2E6] bg-[#F8F9FA] px-3 py-2 font-mono text-sm font-bold tracking-wider text-[#16181D]">
-          {vehicle.registration}
-        </div>
+          <CircleAlert size={15} />
 
-        {vehicle.dualControl && (
-          <div className="mt-3 flex items-center gap-1.5 text-xs text-[#6B7280]">
-            <ShieldCheck size={15} />
+          Vehicle documents require attention
 
-            Dual-control training vehicle
-          </div>
+        </p>
+      )}
+
+      {/* ODOMETER */}
+
+      <div className="flex items-center justify-between text-sm">
+
+        <span className="flex items-center gap-2 text-[#6B7280]">
+          <Gauge size={17} />
+
+          Odometer
+        </span>
+
+        <span className="font-semibold">
+          {Number(vehicle.odometerReading || 0).toLocaleString("en-IN")} km
+        </span>
+
+      </div>
+
+      {vehicle.status === "breakdown" &&
+        vehicle.breakdownDetails?.reason && (
+          <p className="mt-3 text-xs leading-5 text-[#E5484D]">
+            {vehicle.breakdownDetails.reason}
+          </p>
         )}
 
-        {/* DATE INFORMATION */}
+      {/* VEHICLE ACTIONS */}
 
-        <div className="mt-5 space-y-4 border-y border-[#ECEEF0] py-5">
-
-          <DateInfo
-            icon={Wrench}
-            title="Next service"
-            date={vehicle.serviceDue}
-            days={vehicle.serviceDays}
-            warning={vehicle.serviceAlert}
-          />
-
-          <DateInfo
-            icon={ShieldCheck}
-            title="Insurance expiry"
-            date={vehicle.insuranceExpiry}
-            days={vehicle.insuranceDays}
-            warning={vehicle.insuranceAlert}
-          />
-
-        </div>
-
-        {/* LESSON INFORMATION */}
+      <div className="mt-auto space-y-2 pt-5">
 
         <button
           type="button"
-          onClick={() =>
-            setShowLessons((previous) => !previous)
-          }
-          aria-expanded={showLessons}
-          className="mt-4 flex w-full items-center justify-between gap-2 rounded-xl bg-[#F8F9FA] px-3 py-3 text-left text-xs font-medium text-[#6B7280] transition-colors hover:bg-[#F1F2F4]"
+          onClick={() => onDetails(vehicle)}
+          className={`${secondaryButton} w-full`}
         >
+          <FileText size={16} />
 
-          <span className="flex items-center gap-2">
-
-            <CalendarDays size={16} />
-
-            {vehicle.lessonCount} remaining{" "}
-            {vehicle.lessonCount === 1
-              ? "lesson"
-              : "lessons"}{" "}
-            today
-
-          </span>
-
-          <Motion.span
-            animate={{
-              rotate: showLessons ? 180 : 0,
-            }}
-            transition={{
-              duration: reduceMotion ? 0 : 0.18,
-            }}
-          >
-            <ChevronDown size={16} />
-          </Motion.span>
-
+          Details & service history
         </button>
 
-        <AnimatePresence initial={false}>
+        <div className="grid grid-cols-2 gap-2">
 
-          {showLessons && (
-            <Motion.div
-              initial={
-                reduceMotion
-                  ? false
-                  : { opacity: 0, height: 0 }
-              }
-              animate={{
-                opacity: 1,
-                height: "auto",
-              }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{
-                duration: reduceMotion ? 0 : 0.2,
-              }}
-              className="overflow-hidden"
-            >
-              <div className="space-y-2 pt-3">
+          <button
+            type="button"
+            onClick={() => onAction("edit", vehicle)}
+            className={secondaryButton}
+          >
+            <Pencil size={15} />
 
-                {vehicle.assignedLessons.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-[#E5E7EB] p-3 text-xs text-[#6B7280]">
-                    No remaining lessons today.
-                  </p>
-                ) : (
-                  vehicle.assignedLessons.map((lesson) => (
-                    <div
-                      key={lesson.id}
-                      className="rounded-xl border border-[#E8EAED] p-3"
-                    >
+            Edit
+          </button>
 
-                      <p className="text-sm font-semibold text-[#16181D]">
-                        {lesson.learnerName}
-                      </p>
+          <button
+            type="button"
+            onClick={() => onAction("status", vehicle)}
+            className={secondaryButton}
+          >
+            <Power size={16} />
 
-                      <p className="mt-1 flex items-center gap-1.5 text-xs text-[#6B7280]">
+            Status
+          </button>
 
-                        <Clock3 size={13} />
+          <button
+            type="button"
+            onClick={() => onAction("odometer", vehicle)}
+            className={secondaryButton}
+          >
+            <Gauge size={16} />
 
-                        {lesson.startTime} – {lesson.endTime}
+            Reading
+          </button>
 
-                      </p>
+          <button
+            type="button"
+            onClick={() => onAction("maintenance", vehicle)}
+            className={secondaryButton}
+          >
+            <Wrench size={16} />
 
-                      <p className="mt-1 text-xs text-[#6B7280]">
-                        {lesson.instructorName}
-                      </p>
-
-                    </div>
-                  ))
-                )}
-
-              </div>
-            </Motion.div>
-          )}
-
-        </AnimatePresence>
-
-        {/* AFFECTED LESSON WARNING */}
-
-        {!isAvailable &&
-          vehicle.lessonCount > 0 && (
-            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#E5484D]/20 bg-[#E5484D]/5 p-3">
-
-              <AlertTriangle
-                size={17}
-                className="mt-0.5 shrink-0 text-[#E5484D]"
-              />
-
-              <div>
-
-                <p className="text-xs font-semibold text-[#E5484D]">
-                  Booked lessons affected
-                </p>
-
-                <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
-                  Review existing bookings and arrange
-                  another vehicle if required.
-                </p>
-
-                <Link
-                  to="/timetable"
-                  className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#16181D] hover:underline"
-                >
-                  View timetable
-
-                  <ArrowUpRight size={13} />
-
-                </Link>
-
-              </div>
-
-            </div>
-          )}
-
-        {/* STATUS ACTIONS */}
-
-        <div className="mt-auto pt-5">
-
-          {nextStatus === null && (
-            <div className="grid grid-cols-2 gap-2">
-
-              {isAvailable ? (
-                <>
-
-                  <Motion.button
-                    type="button"
-                    whileTap={
-                      reduceMotion
-                        ? undefined
-                        : { scale: 0.97 }
-                    }
-                    onClick={() =>
-                      setNextStatus("breakdown")
-                    }
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E5484D]/25 bg-white px-3 py-3 text-xs font-semibold text-[#E5484D] transition-colors hover:bg-[#E5484D]/5"
-                  >
-                    <AlertTriangle size={15} />
-
-                    Breakdown
-
-                  </Motion.button>
-
-                  <Motion.button
-                    type="button"
-                    whileTap={
-                      reduceMotion
-                        ? undefined
-                        : { scale: 0.97 }
-                    }
-                    onClick={() =>
-                      setNextStatus("maintenance")
-                    }
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-[#FFB800] px-3 py-3 text-xs font-semibold text-[#16181D] transition-colors hover:bg-[#E9A800]"
-                  >
-                    <Wrench size={15} />
-
-                    Maintenance
-
-                  </Motion.button>
-
-                </>
-              ) : (
-                <Motion.button
-                  type="button"
-                  whileTap={
-                    reduceMotion
-                      ? undefined
-                      : { scale: 0.97 }
-                  }
-                  onClick={() =>
-                    setNextStatus("available")
-                  }
-                  className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-[#16181D] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#343840]"
-                >
-                  <RotateCcw size={16} />
-
-                  Mark available
-
-                </Motion.button>
-              )}
-
-            </div>
-          )}
-
-          {/* CONFIRMATION PANEL */}
-
-          <AnimatePresence initial={false}>
-
-            {nextStatus && (
-              <Motion.div
-                initial={
-                  reduceMotion
-                    ? false
-                    : { opacity: 0, y: 5 }
-                }
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{
-                  duration: reduceMotion ? 0 : 0.18,
-                }}
-                className="rounded-xl border border-[#E5E7EB] bg-[#F8F9FA] p-3"
-              >
-
-                <p className="text-sm font-semibold text-[#16181D]">
-                  {nextStatus === "available"
-                    ? "Return vehicle to service?"
-                    : nextStatus === "breakdown"
-                      ? "Report a breakdown?"
-                      : "Schedule maintenance?"}
-                </p>
-
-                <p className="mt-2 text-xs leading-relaxed text-[#6B7280]">
-                  {nextStatus === "available"
-                    ? "This vehicle can be selected for new lessons again, subject to timetable conflicts."
-                    : "This vehicle will be unavailable for new bookings. Existing bookings must be reviewed separately."}
-                </p>
-
-                <div className="mt-3 grid grid-cols-2 gap-2">
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setNextStatus(null)
-                    }
-                    className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-semibold text-[#16181D]"
-                  >
-                    Cancel
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleConfirm}
-                    className="rounded-lg bg-[#FFB800] px-3 py-2 text-xs font-bold text-[#16181D]"
-                  >
-                    Confirm
-                  </button>
-
-                </div>
-
-              </Motion.div>
-            )}
-
-          </AnimatePresence>
+            Service
+          </button>
 
         </div>
+
+        {vehicle.status !== "breakdown" && (
+          <button
+            type="button"
+            onClick={() => onAction("breakdown", vehicle)}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#E5484D]/20 bg-[#E5484D]/5 px-4 py-2.5 text-sm font-semibold text-[#E5484D] transition-colors hover:bg-[#E5484D]/10"
+          >
+
+            <AlertTriangle size={16} />
+
+            Report breakdown
+
+          </button>
+        )}
 
       </div>
 
@@ -670,604 +970,537 @@ function VehicleCard({
 }
 
 // =====================================
+// VEHICLE DETAILS & SERVICE HISTORY
+// =====================================
+
+function VehicleDetails({
+  vehicle,
+  onClose,
+  onAddMaintenance,
+}) {
+  const loader = useCallback(
+    (signal) =>
+      getVehicleDetails(vehicle.id, signal),
+    [vehicle.id]
+  );
+
+  const resource = useApiResource(loader);
+
+  const details = resource.data || vehicle;
+
+  const records = [...(details.maintenanceHistory || [])]
+    .sort(
+      (first, second) =>
+        new Date(second.serviceDate).getTime() -
+        new Date(first.serviceDate).getTime()
+    );
+
+  const latestService = records[0];
+
+  return (
+    <DetailsDialog
+      title={`${details.brand} ${details.model}`}
+      description={details.registrationNumber}
+      onClose={onClose}
+    >
+
+      {resource.error ? (
+        <ErrorState
+          message={resource.error}
+          onRetry={resource.refresh}
+        />
+      ) : resource.loading ? (
+        <LoadingCards />
+      ) : (
+        <>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+
+            <div className="rounded-xl bg-[#F8F9FB] p-4">
+
+              <p className="text-xs text-[#6B7280]">
+                Last recorded service
+              </p>
+
+              <p className="mt-2 font-heading font-bold">
+                {latestService?.serviceDate
+                  ? formatDate(latestService.serviceDate)
+                  : "No service recorded"}
+              </p>
+
+            </div>
+
+            <div className="rounded-xl bg-[#F8F9FB] p-4">
+
+              <p className="text-xs text-[#6B7280]">
+                Next scheduled service
+              </p>
+
+              <div className="mt-1">
+
+                <DocumentDate
+                  label="Due"
+                  value={latestService?.nextServiceDate}
+                />
+
+              </div>
+
+            </div>
+
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+
+            <h3 className="font-heading text-lg font-bold">
+              Maintenance history
+            </h3>
+
+            <button
+              type="button"
+              onClick={() => onAddMaintenance(details)}
+              className={primaryButton}
+            >
+              <Plus size={17} />
+
+              Add record
+            </button>
+
+          </div>
+
+          {records.length === 0 ? (
+            <EmptyState
+              title="No maintenance records"
+              description="Record vehicle servicing and repairs here."
+            />
+          ) : (
+            <div className="space-y-3">
+
+              {records.map((record) => (
+                <div
+                  key={record._id || record.id}
+                  className="rounded-xl border border-[#E5E7EB] p-4"
+                >
+
+                  <div className="flex items-center justify-between gap-3">
+
+                    <p className="font-semibold">
+                      {labelOf(record.type)}
+                    </p>
+
+                    <p className="font-heading font-bold">
+                      {formatMoney(Number(record.costPaise || 0) / 100)}
+                    </p>
+
+                  </div>
+
+                  <p className="mt-2 text-sm text-[#525866]">
+                    {record.description}
+                  </p>
+
+                  <p className="mt-3 flex items-center gap-2 text-xs text-[#6B7280]">
+
+                    <CalendarDays size={15} />
+
+                    {formatDate(record.serviceDate)}
+
+                  </p>
+
+                  {record.nextServiceDate && (
+                    <p className="mt-1 text-xs text-[#6B7280]">
+                      Next service: {formatDate(record.nextServiceDate)}
+                    </p>
+                  )}
+
+                </div>
+              ))}
+
+            </div>
+          )}
+
+        </>
+      )}
+
+    </DetailsDialog>
+  );
+}
+
+// =====================================
+// BREAKDOWN RECOVERY SUMMARY
+// =====================================
+
+function RecoverySummary({
+  recovery,
+  onDismiss,
+}) {
+  if (!recovery) return null;
+
+  return (
+    <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+
+      <div className="flex items-center justify-between gap-3">
+
+        <h3 className="font-heading font-bold">
+          Breakdown recovery result
+        </h3>
+
+        <button
+          type="button"
+          onClick={onDismiss}
+          className={secondaryButton}
+        >
+          Dismiss
+        </button>
+
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+
+        {[
+          ["Affected lessons", recovery.totalAffected],
+          ["Resolved", recovery.resolved],
+          ["Awaiting consent", recovery.awaitingConsent],
+          ["Awaiting reschedule", recovery.awaitingReschedule],
+          ["Failed", recovery.failed],
+          ["Skipped", recovery.skipped],
+        ].map(([title, value]) => (
+          <div
+            key={title}
+            className="rounded-xl bg-[#F8F9FB] p-3"
+          >
+
+            <p className="text-xs text-[#6B7280]">
+              {title}
+            </p>
+
+            <p className={`mt-2 font-heading text-xl font-bold ${
+              title === "Failed" && value > 0
+                ? "text-[#E5484D]"
+                : title === "Resolved"
+                  ? "text-[#1FA971]"
+                  : ""
+            }`}>
+              {value ?? "—"}
+            </p>
+
+          </div>
+        ))}
+
+      </div>
+
+      {(recovery.failed > 0 ||
+        recovery.awaitingConsent > 0 ||
+        recovery.awaitingReschedule > 0) && (
+          <p className="mt-4 text-sm text-[#E5484D]">
+            Some affected lessons still require attention.
+          </p>
+        )}
+
+    </div>
+  );
+}
+
+// =====================================
 // MAIN VEHICLES PAGE
 // =====================================
 
 export default function Vehicles() {
-  const reduceMotion = useReducedMotion();
+  const resource = useApiResource(getVehicles);
 
-  const [fleet, setFleet] = useState(() =>
-    getFleet()
-  );
+  const statsResource = useApiResource(getVehicleStats);
 
   const [search, setSearch] = useState("");
+  const [type, setType] = useState("all");
+  const [status, setStatus] = useState("all");
 
-  const [typeFilter, setTypeFilter] =
-    useState("all");
+  const [editor, setEditor] = useState(null);
 
-  const [statusFilter, setStatusFilter] =
-    useState("all");
+  const [details, setDetails] = useState(null);
 
-  const [notification, setNotification] =
-    useState(null);
+  const [notice, setNotice] = useState("");
 
-  // =====================================
-  // CALCULATE FLEET STATISTICS
-  // =====================================
+  const [recovery, setRecovery] = useState(null);
 
-  const stats = useMemo(
-    () => getFleetStats(fleet),
-    [fleet]
-  );
+  const stats = statsResource.data;
 
-  const availabilityPercentage =
-    stats.total > 0
-      ? Math.round(
-          (stats.available / stats.total) * 100
-        )
-      : 0;
-
-  const alertCount = fleet.filter(
-    (vehicle) =>
-      vehicle.serviceAlert ||
-      vehicle.insuranceAlert
-  ).length;
-
-  // =====================================
-  // SEARCH / FILTER LOGIC
-  // =====================================
-
-  const filteredVehicles = useMemo(() => {
+  const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return fleet.filter((vehicle) => {
-      const matchesSearch = [
-        vehicle.name,
+    return (resource.data || []).filter((vehicle) => {
+
+      const text = [
+        vehicle.registrationNumber,
+        vehicle.brand,
         vehicle.model,
-        vehicle.registration,
-        vehicle.id,
-      ].some((value) =>
-        String(value || "")
-          .toLowerCase()
-          .includes(query)
-      );
-
-      const matchesType =
-        typeFilter === "all" ||
-        vehicle.type === typeFilter;
-
-      const matchesStatus =
-        statusFilter === "all" ||
-        (statusFilter === "alerts"
-          ? vehicle.serviceAlert ||
-            vehicle.insuranceAlert
-          : vehicle.status === statusFilter);
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
 
       return (
-        matchesSearch &&
-        matchesType &&
-        matchesStatus
+        (!query || text.includes(query)) &&
+        (type === "all" || vehicle.vehicleType === type) &&
+        (status === "all" || vehicle.status === status)
       );
-    });
-  }, [fleet, search, typeFilter, statusFilter]);
 
-  // =====================================
-  // UPDATE VEHICLE STATUS
-  // =====================================
-
-  function handleStatusChange(
-    vehicleId,
-    nextStatus
-  ) {
-    const result = updateVehicleStatus(
-      vehicleId,
-      nextStatus
-    );
-
-    setNotification({
-      type:
-        result.success && result.persistent
-          ? "success"
-          : "warning",
-      message: result.message,
     });
 
-    if (result.success) {
-      setFleet(getFleet());
+  }, [resource.data, search, type, status]);
+
+  function refreshAll() {
+    resource.refresh();
+    statsResource.refresh();
+  }
+
+  function openEditor(type, vehicle = null) {
+    setDetails(null);
+    setEditor({ type, vehicle });
+  }
+
+  function handleSaved(response) {
+    setEditor(null);
+    setNotice(response.message || "Vehicle record updated.");
+
+    if (response.recovery) {
+      setRecovery(response.recovery);
     }
+
+    refreshAll();
   }
 
-  function clearFilters() {
-    setSearch("");
-    setTypeFilter("all");
-    setStatusFilter("all");
-  }
-
-  // =====================================
-  // RENDER PAGE
-  // =====================================
+  const modalProps = {
+    vehicle: editor?.vehicle,
+    onClose: () => setEditor(null),
+    onSuccess: handleSaved,
+  };
 
   return (
-    <Motion.main
-      initial={
-        reduceMotion ? false : { opacity: 0 }
-      }
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.2 }}
-      className="mx-auto w-full max-w-[1600px] space-y-6"
-    >
+    <AnimatedPage>
 
-      {/* PAGE HEADER */}
-
-      <header className="flex flex-wrap items-center justify-between gap-4">
-
-        <div>
-
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#6B7280]">
-
-            <CarFront size={16} />
-
-            Fleet management
-
-          </div>
-
-          <h1 className="font-heading text-3xl font-bold tracking-tight text-[#16181D] sm:text-4xl">
-            Vehicles
-          </h1>
-
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#6B7280]">
-            Manage your training vehicles, track
-            maintenance and keep your fleet road-ready.
-          </p>
-
-        </div>
-
-        <Motion.div
-          whileHover={
-            reduceMotion ? undefined : { y: -2 }
-          }
-          whileTap={
-            reduceMotion ? undefined : { scale: 0.98 }
-          }
-        >
-          <Link
-            to="/timetable"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#16181D] px-5 py-3 text-sm font-semibold text-white"
-          >
-            <CalendarDays size={18} />
-
-            View timetable
-
-            <ArrowUpRight size={15} />
-
-          </Link>
-        </Motion.div>
-
-      </header>
-
-      {/* NOTIFICATION */}
-
-      <AnimatePresence initial={false}>
-
-        {notification && (
-          <Motion.div
-            role="status"
-            initial={
-              reduceMotion
-                ? false
-                : { opacity: 0, y: -8 }
-            }
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{
-              duration: reduceMotion ? 0 : 0.2,
-            }}
-            className={`flex items-start justify-between gap-3 rounded-xl border p-4 ${
-              notification.type === "success"
-                ? "border-[#1FA971]/20 bg-[#1FA971]/5"
-                : "border-[#E5484D]/20 bg-[#E5484D]/5"
-            }`}
-          >
-
-            <div className="flex items-start gap-3">
-
-              {notification.type === "success" ? (
-                <CheckCircle2
-                  size={21}
-                  className="shrink-0 text-[#1FA971]"
-                />
-              ) : (
-                <CircleAlert
-                  size={21}
-                  className="shrink-0 text-[#E5484D]"
-                />
-              )}
-
-              <p className="text-sm font-medium text-[#16181D]">
-                {notification.message}
-              </p>
-
-            </div>
-
-            <button
-              type="button"
-              aria-label="Dismiss notification"
-              onClick={() => setNotification(null)}
-              className="text-[#6B7280] hover:text-[#16181D]"
-            >
-              <X size={18} />
-            </button>
-
-          </Motion.div>
-        )}
-
-      </AnimatePresence>
-
-      {/* STAT CARDS */}
-
-      <section
-        aria-label="Fleet statistics"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      <PageHeader
+        title="Vehicles"
+        description="Manage your actual training fleet, documentation and maintenance."
       >
 
+        <button
+          type="button"
+          onClick={refreshAll}
+          className={secondaryButton}
+        >
+
+          <RefreshCw size={16} />
+
+          Refresh
+
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openEditor("create")}
+          className={primaryButton}
+        >
+
+          <Plus size={19} />
+
+          Add vehicle
+
+        </button>
+
+      </PageHeader>
+
+      {/* FLEET STATISTICS */}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
         <StatCard
-          title="Total fleet"
-          value={stats.total}
-          description={`${stats.cars} cars · ${stats.scooters} scooters`}
+          title="Total vehicles"
+          value={stats?.total}
           icon={CarFront}
         />
 
         <StatCard
-          title="Operational vehicles"
-          value={stats.available}
-          description="Eligible for scheduling"
-          icon={CheckCircle2}
-          tone="success"
+          title="Document-eligible vehicles"
+          value={stats?.available}
+          icon={CircleCheck}
         />
 
         <StatCard
-          title="Unavailable"
-          value={stats.maintenance + stats.breakdown}
-          description={`${stats.maintenance} maintenance · ${stats.breakdown} breakdown`}
+          title="Under maintenance"
+          value={stats?.maintenance}
           icon={Wrench}
-          tone={
-            stats.maintenance + stats.breakdown > 0
-              ? "warning"
-              : "neutral"
-          }
         />
 
         <StatCard
-          title="Upcoming alerts"
-          value={alertCount}
-          description={`${stats.serviceDue} service · ${stats.insuranceDue} insurance`}
+          title="Breakdowns"
+          value={stats?.breakdown}
           icon={CircleAlert}
-          tone={
-            alertCount > 0
-              ? "warning"
-              : "neutral"
-          }
         />
 
-      </section>
+      </div>
 
-      {/* FLEET AVAILABILITY */}
+      <p className="text-xs text-[#6B7280]">
+        Document eligibility does not confirm that a vehicle
+        is free for a particular lesson time.
+      </p>
 
-      <section className="rounded-3xl border border-[#E8EAED] bg-white p-5 shadow-sm sm:p-6">
+      {statsResource.error && (
+        <ErrorState
+          message={statsResource.error}
+          onRetry={statsResource.refresh}
+        />
+      )}
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <SuccessNotice
+        message={notice}
+        onDismiss={() => setNotice("")}
+      />
 
-          <div className="flex items-center gap-3">
+      <RecoverySummary
+        recovery={recovery}
+        onDismiss={() => setRecovery(null)}
+      />
 
-            <div className="grid h-12 w-12 place-items-center rounded-xl bg-[#F3F4F6] text-[#16181D]">
+      {/* SEARCH AND FILTERS */}
 
-              <Gauge size={25} strokeWidth={1.7} />
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 lg:flex-row">
 
-            </div>
+        <div className="relative flex-1">
 
-            <div>
+          <Search
+            size={19}
+            className="pointer-events-none absolute left-3 top-3 text-[#9CA3AF]"
+          />
 
-              <h2 className="font-heading text-lg font-bold text-[#16181D]">
-                Fleet availability
-              </h2>
-
-              <p className="mt-1 text-xs text-[#6B7280]">
-                {stats.available} of {stats.total} vehicles operational
-              </p>
-
-            </div>
-
-          </div>
-
-          <span className="font-heading text-3xl font-bold text-[#16181D]">
-            {availabilityPercentage}%
-          </span>
-
-        </div>
-
-        {/* ANIMATED PROGRESS BAR */}
-
-        <div
-          role="progressbar"
-          aria-label="Operational fleet percentage"
-          aria-valuenow={availabilityPercentage}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          className="mt-5 h-2.5 overflow-hidden rounded-full bg-[#EDEEF1]"
-        >
-
-          <Motion.div
-            initial={
-              reduceMotion
-                ? false
-                : { width: 0 }
+          <input
+            type="search"
+            aria-label="Search vehicles"
+            value={search}
+            onChange={(event) =>
+              setSearch(event.target.value)
             }
-            animate={{
-              width: `${availabilityPercentage}%`,
-            }}
-            transition={{
-              duration: reduceMotion ? 0 : 0.25,
-            }}
-            className="h-full rounded-full bg-[#1FA971]"
+            placeholder="Search registration, brand or model"
+            className={`${inputClass} pl-10`}
           />
 
         </div>
 
-        <p className="mt-3 text-xs text-[#6B7280]">
-          Operational does not mean currently free.
-          Timetable conflicts are checked separately.
-        </p>
-
-      </section>
-
-      {/* SERVICE ALERT BANNER */}
-
-      {alertCount > 0 && (
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5484D]/20 bg-white p-4">
-
-          <div className="flex items-center gap-3">
-
-            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#E5484D]/10 text-[#E5484D]">
-
-              <AlertTriangle size={21} />
-
-            </div>
-
-            <div>
-
-              <p className="text-sm font-semibold text-[#16181D]">
-                {alertCount}{" "}
-                {alertCount === 1
-                  ? "vehicle needs"
-                  : "vehicles need"}{" "}
-                attention
-              </p>
-
-              <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
-                Service due within 7 days or insurance
-                expiring within 15 days, including overdue records.
-              </p>
-
-            </div>
-
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
-              setTypeFilter("all");
-              setStatusFilter("alerts");
-            }}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#FFB800] px-4 py-2.5 text-xs font-bold text-[#16181D] transition-colors hover:bg-[#E9A800]"
-          >
-            Review alerts
-
-            <ArrowUpRight size={15} />
-
-          </button>
-
-        </section>
-      )}
-
-      {/* FILTER TOOLBAR */}
-
-      <section className="space-y-4">
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-
-          <div>
-
-            <h2 className="font-heading text-xl font-bold text-[#16181D]">
-              Your vehicles
-            </h2>
-
-            <p className="mt-1 text-xs text-[#6B7280]">
-              Showing {filteredVehicles.length} of {stats.total} vehicles
-            </p>
-
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setFleet(getFleet());
-              setNotification(null);
-            }}
-            className="inline-flex items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-semibold text-[#16181D] hover:bg-[#F4F5F7]"
-          >
-            <RotateCcw size={14} />
-
-            Refresh
-
-          </button>
-
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8EAED] bg-white p-3">
-
-          {/* ANIMATED TYPE FILTERS */}
-
-          <div className="flex flex-wrap gap-1 rounded-xl bg-[#F3F4F6] p-1">
-
-            {TYPE_FILTERS.map((filter) => {
-              const active =
-                typeFilter === filter.value;
-
-              return (
-                <button
-                  key={filter.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() =>
-                    setTypeFilter(filter.value)
-                  }
-                  className={`relative rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors sm:px-4 ${
-                    active
-                      ? "text-white"
-                      : "text-[#6B7280] hover:text-[#16181D]"
-                  }`}
-                >
-
-                  {active && (
-                    <Motion.span
-                      layoutId={
-                        reduceMotion
-                          ? undefined
-                          : "fleet-active-filter"
-                      }
-                      transition={{
-                        duration: reduceMotion ? 0 : 0.2,
-                      }}
-                      className="absolute inset-0 rounded-lg bg-[#16181D]"
-                    />
-                  )}
-
-                  <span className="relative z-10">
-                    {filter.label}
-                  </span>
-
-                </button>
-              );
-            })}
-
-          </div>
-
-          {/* SEARCH AND STATUS FILTER */}
-
-          <div className="flex w-full flex-wrap gap-2 lg:w-auto">
-
-            <div className="relative min-w-0 flex-1 lg:w-64">
-
-              <Search
-                size={17}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9CA3AF]"
-              />
-
-              <input
-                type="search"
-                aria-label="Search vehicles"
-                placeholder="Search vehicle or number..."
-                value={search}
-                onChange={(event) =>
-                  setSearch(event.target.value)
-                }
-                className="w-full rounded-xl border border-[#E5E7EB] bg-white py-2.5 pl-10 pr-3 text-sm text-[#16181D] outline-none transition-colors placeholder:text-[#9CA3AF] focus:border-[#FFB800]"
-              />
-
-            </div>
-
-            <div className="relative">
-
-              <SlidersHorizontal
-                size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6B7280]"
-              />
-
-              <select
-                value={statusFilter}
-                aria-label="Filter by vehicle status"
-                onChange={(event) =>
-                  setStatusFilter(event.target.value)
-                }
-                className="h-full max-w-full cursor-pointer rounded-xl border border-[#E5E7EB] bg-white py-2.5 pl-9 pr-3 text-xs font-medium text-[#16181D] outline-none focus:border-[#FFB800]"
-              >
-                {STATUS_FILTERS.map((filter) => (
-                  <option
-                    key={filter.value}
-                    value={filter.value}
-                  >
-                    {filter.label}
-                  </option>
-                ))}
-              </select>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </section>
-
-      {/* VEHICLE GRID */}
-
-      {filteredVehicles.length > 0 ? (
-        <section
-          aria-label="Vehicles"
-          className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3"
+        <select
+          aria-label="Filter vehicle type"
+          value={type}
+          onChange={(event) =>
+            setType(event.target.value)
+          }
+          className={`${inputClass} lg:max-w-[180px]`}
         >
 
-          {filteredVehicles.map((vehicle) => (
+          <option value="all">All vehicles</option>
+
+          <option value="car">Cars</option>
+
+          <option value="scooter">Scooters</option>
+
+        </select>
+
+        <select
+          aria-label="Filter vehicle status"
+          value={status}
+          onChange={(event) =>
+            setStatus(event.target.value)
+          }
+          className={`${inputClass} lg:max-w-[190px]`}
+        >
+
+          <option value="all">All statuses</option>
+
+          {VEHICLE_STATUSES.map((item) => (
+            <option key={item} value={item}>
+              {labelOf(item)}
+            </option>
+          ))}
+
+        </select>
+
+      </div>
+
+      {/* LIVE FLEET */}
+
+      {resource.error ? (
+        <ErrorState
+          message={resource.error}
+          onRetry={resource.refresh}
+        />
+      ) : resource.loading ? (
+        <LoadingCards />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title="No vehicles found"
+          description="Add a vehicle to the fleet or change your filters."
+        >
+
+          <button
+            type="button"
+            onClick={() => openEditor("create")}
+            className={primaryButton}
+          >
+
+            <Plus size={17} />
+
+            Add vehicle
+
+          </button>
+
+        </EmptyState>
+      ) : (
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+
+          {filtered.map((vehicle) => (
             <VehicleCard
               key={vehicle.id}
               vehicle={vehicle}
-              onStatusChange={handleStatusChange}
+              onAction={openEditor}
+              onDetails={setDetails}
             />
           ))}
 
-        </section>
-      ) : (
-
-        /* EMPTY STATE */
-
-        <Motion.div
-          initial={
-            reduceMotion
-              ? false
-              : { opacity: 0, y: 8 }
-          }
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2 }}
-          className="flex flex-col items-center rounded-3xl border border-dashed border-[#D1D5DB] bg-white px-6 py-16 text-center"
-        >
-
-          <div className="grid h-16 w-16 place-items-center rounded-2xl bg-[#F3F4F6] text-[#6B7280]">
-
-            <Search size={28} strokeWidth={1.5} />
-
-          </div>
-
-          <h3 className="mt-5 font-heading text-xl font-bold text-[#16181D]">
-            No vehicles found
-          </h3>
-
-          <p className="mt-2 max-w-sm text-sm text-[#6B7280]">
-            Try another search term or change
-            your selected filters.
-          </p>
-
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="mt-5 rounded-xl bg-[#FFB800] px-5 py-3 text-sm font-semibold text-[#16181D]"
-          >
-            Reset filters
-          </button>
-
-        </Motion.div>
+        </div>
       )}
 
-    </Motion.main>
+      {/* DIALOGS */}
+
+      {editor?.type === "create" && (
+        <VehicleEditor {...modalProps} />
+      )}
+
+      {editor?.type === "edit" && (
+        <VehicleEditor {...modalProps} />
+      )}
+
+      {editor?.type === "status" && (
+        <VehicleStatusEditor {...modalProps} />
+      )}
+
+      {editor?.type === "breakdown" && (
+        <BreakdownEditor {...modalProps} />
+      )}
+
+      {editor?.type === "odometer" && (
+        <OdometerEditor {...modalProps} />
+      )}
+
+      {editor?.type === "maintenance" && (
+        <MaintenanceEditor {...modalProps} />
+      )}
+
+      {details && (
+        <VehicleDetails
+          key={details.id}
+          vehicle={details}
+          onClose={() => setDetails(null)}
+          onAddMaintenance={(vehicle) =>
+            openEditor("maintenance", vehicle)
+          }
+        />
+      )}
+
+    </AnimatedPage>
   );
 }

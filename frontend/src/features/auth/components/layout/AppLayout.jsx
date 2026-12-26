@@ -36,7 +36,9 @@ const SIDEBAR_STORAGE_KEY =
 function getSavedSidebarState() {
   try {
     return (
-      localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true"
+      localStorage.getItem(
+        SIDEBAR_STORAGE_KEY
+      ) === "true"
     );
   } catch {
     return false;
@@ -53,14 +55,11 @@ const pageLabels = {
   "/enquiries": "Enquiries & Admissions",
   "/timetable": "Timetable",
   "/learners": "Learners",
+  "/instructors": "Instructor Management",
   "/licence": "Licence Tracker",
   "/vehicles": "Vehicles",
   "/payments": "Payments",
 };
-
-// =====================================
-// DATE HELPER
-// =====================================
 
 function getFormattedDate() {
   return new Intl.DateTimeFormat("en-IN", {
@@ -108,7 +107,7 @@ export default function AppLayout() {
         String(collapsed)
       );
     } catch {
-      // Sidebar remains functional without browser storage.
+      // Sidebar continues working without browser storage.
     }
   }, [collapsed]);
 
@@ -121,6 +120,7 @@ export default function AppLayout() {
 
     if (dialog && !dialog.open) {
       dialog.showModal();
+
       setDrawerOpen(true);
     }
   }
@@ -161,6 +161,7 @@ export default function AppLayout() {
         handleResize
       );
     };
+
   }, [closeDrawer]);
 
   // =====================================
@@ -168,21 +169,21 @@ export default function AppLayout() {
   // =====================================
 
   return (
-    <div
-      className={`min-h-dvh bg-[#F6F7F9] text-[#16181D] transition-[grid-template-columns] duration-[230ms] ease-out motion-reduce:transition-none lg:grid ${
-        collapsed
-          ? "lg:grid-cols-[76px_minmax(0,1fr)]"
-          : "lg:grid-cols-[260px_minmax(0,1fr)]"
-      }`}
-    >
+    <div className={`min-h-dvh bg-[#F6F7F9] text-[#16181D] transition-[grid-template-columns] duration-[230ms] ease-out motion-reduce:transition-none lg:grid ${
+      collapsed
+        ? "lg:grid-cols-[76px_minmax(0,1fr)]"
+        : "lg:grid-cols-[260px_minmax(0,1fr)]"
+    }`}>
 
       {/* DESKTOP SIDEBAR */}
 
       <div className="sticky top-0 hidden h-dvh min-w-0 lg:block">
+
         <Sidebar
           collapsed={collapsed}
           onToggleCollapse={toggleSidebar}
         />
+
       </div>
 
       {/* MAIN WORKSPACE */}
@@ -213,7 +214,9 @@ export default function AppLayout() {
                 transition={{ duration: 0.15 }}
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#E5E7EB] bg-white text-[#16181D] transition-colors hover:bg-[#F3F4F6]"
               >
+
                 <Menu size={21} />
+
               </Motion.button>
 
               <FirstGearLogo
@@ -244,14 +247,24 @@ export default function AppLayout() {
                 initial={
                   reduceMotion
                     ? false
-                    : { opacity: 0, x: -4 }
+                    : {
+                        opacity: 0,
+                        x: -4,
+                      }
                 }
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.18 }}
+                animate={{
+                  opacity: 1,
+                  x: 0,
+                }}
+                transition={{
+                  duration: 0.18,
+                }}
                 aria-current="page"
                 className="text-sm font-semibold text-[#16181D]"
               >
+
                 {pageTitle}
+
               </Motion.span>
 
             </nav>
@@ -292,16 +305,24 @@ export default function AppLayout() {
             initial={
               reduceMotion
                 ? false
-                : { opacity: 0, y: 8 }
+                : {
+                    opacity: 0,
+                    y: 8,
+                  }
             }
-            animate={{ opacity: 1, y: 0 }}
+            animate={{
+              opacity: 1,
+              y: 0,
+            }}
             transition={{
               duration: reduceMotion ? 0 : 0.22,
               ease: [0.22, 1, 0.36, 1],
             }}
             className="min-w-0"
           >
+
             {outlet}
+
           </Motion.div>
 
         </main>
@@ -327,7 +348,9 @@ export default function AppLayout() {
           initial={false}
           animate={{
             x: drawerOpen || reduceMotion ? 0 : -35,
-            opacity: drawerOpen || reduceMotion ? 1 : 0,
+
+            opacity:
+              drawerOpen || reduceMotion ? 1 : 0,
           }}
           transition={{
             duration: reduceMotion ? 0 : 0.24,
@@ -354,7 +377,9 @@ export default function AppLayout() {
               transition={{ duration: 0.15 }}
               className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-white/60 hover:bg-white/10 hover:text-white"
             >
+
               <X size={19} />
+
             </Motion.button>
 
           </div>
