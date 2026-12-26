@@ -7,6 +7,10 @@ import {
 export const USE_LIVE_AUTH =
   import.meta.env.VITE_AUTH_MODE === "api";
 
+export const GOOGLE_AUTH_ENABLED =
+  USE_LIVE_AUTH &&
+  import.meta.env.VITE_GOOGLE_AUTH_ENABLED === "true";
+
 export const DEMO_ACCOUNT =
   mockAuth.DEMO_ACCOUNT;
 
@@ -21,6 +25,10 @@ export const SUPPORTED_ROLES = [
   "learner",
   "instructor",
 ];
+
+const GOOGLE_AUTH_URL =
+  import.meta.env.VITE_GOOGLE_AUTH_URL ||
+  "https://firstgear-backend.onrender.com/api/auth/google";
 
 let currentUser = null;
 
@@ -73,7 +81,9 @@ function isSupportedUser(user) {
 // ROLE-BASED REDIRECTION
 // ========================================
 
-export function getRoleHome(user = getAuthSession()) {
+export function getRoleHome(
+  user = getAuthSession()
+) {
   switch (user?.role) {
     case "owner":
     case "admin":
@@ -94,7 +104,8 @@ export function hasRole(...roles) {
   const user = getAuthSession();
 
   return Boolean(
-    user && roles.includes(user.role)
+    user &&
+    roles.includes(user.role)
   );
 }
 
@@ -132,14 +143,18 @@ export async function restoreAuthSession({
   try {
     const response = await apiRequest(
       "/auth/get-me",
-      { signal }
+      {
+        signal,
+      }
     );
 
     if (signal?.aborted) {
       return null;
     }
 
-    const user = normalizeUser(response.user);
+    const user = normalizeUser(
+      response.user
+    );
 
     currentUser = isSupportedUser(user)
       ? user
@@ -168,7 +183,43 @@ export async function restoreAuthSession({
 }
 
 // ========================================
-// LOGIN — ALL SUPPORTED ROLES
+// GOOGLE OAUTH
+// ========================================
+
+export function getGoogleAuthUrl() {
+  if (!GOOGLE_AUTH_ENABLED) {
+    throw new Error(
+      "Google authentication is disabled."
+    );
+  }
+
+  return GOOGLE_AUTH_URL;
+}
+
+export async function completeGoogleLogin({
+  signal,
+} = {}) {
+  if (!GOOGLE_AUTH_ENABLED) {
+    throw new Error(
+      "Google authentication is disabled."
+    );
+  }
+
+  const user = await restoreAuthSession({
+    signal,
+  });
+
+  if (!user) {
+    throw new Error(
+      "Google session could not be verified. Make sure your account is registered, email verified, and the backend session is accessible to this frontend."
+    );
+  }
+
+  return user;
+}
+
+// ========================================
+// EMAIL / PASSWORD LOGIN
 // ========================================
 
 export async function loginUser({
@@ -182,7 +233,9 @@ export async function loginUser({
     });
   }
 
-  const cleanEmail = String(email || "")
+  const cleanEmail = String(
+    email || ""
+  )
     .trim()
     .toLowerCase();
 
@@ -206,13 +259,18 @@ export async function loginUser({
     }
   );
 
-  const user = normalizeUser(response.user);
+  const user = normalizeUser(
+    response.user
+  );
 
   if (!isSupportedUser(user)) {
     try {
-      await apiRequest("/auth/logout", {
-        method: "POST",
-      });
+      await apiRequest(
+        "/auth/logout",
+        {
+          method: "POST",
+        }
+      );
     } catch {
       // No local session is created.
     }
@@ -222,8 +280,8 @@ export async function loginUser({
     );
   }
 
-  // Verify the actual authenticated server session.
-  const session = await restoreAuthSession();
+  const session =
+    await restoreAuthSession();
 
   if (!session) {
     throw new Error(
@@ -234,8 +292,11 @@ export async function loginUser({
   return session;
 }
 
-// Backward compatibility for the existing login screen.
-export async function loginOwner(credentials) {
+// Backward compatibility
+
+export async function loginOwner(
+  credentials
+) {
   return loginUser(credentials);
 }
 
@@ -255,14 +316,19 @@ export async function registerLearner({
     );
   }
 
-  const cleanName = String(name || "").trim();
+  const cleanName = String(
+    name || ""
+  ).trim();
 
-  const cleanEmail = String(email || "")
+  const cleanEmail = String(
+    email || ""
+  )
     .trim()
     .toLowerCase();
 
-  const digits = String(phone || "")
-    .replace(/\D/g, "");
+  const digits = String(
+    phone || ""
+  ).replace(/\D/g, "");
 
   const cleanPhone =
     digits.length === 12 &&
@@ -271,7 +337,9 @@ export async function registerLearner({
       : digits;
 
   if (!cleanName) {
-    throw new Error("Please enter your name.");
+    throw new Error(
+      "Please enter your name."
+    );
   }
 
   if (
@@ -284,7 +352,11 @@ export async function registerLearner({
     );
   }
 
-  if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+  if (
+    !/^[6-9]\d{9}$/.test(
+      cleanPhone
+    )
+  ) {
     throw new Error(
       "Please enter a valid 10-digit Indian mobile number."
     );
@@ -293,37 +365,45 @@ export async function registerLearner({
   if (
     typeof password !== "string" ||
     password.length < 8 ||
-    new TextEncoder().encode(password).length > 72
+    new TextEncoder()
+      .encode(password).length > 72
   ) {
     throw new Error(
       "Password must be at least 8 characters and at most 72 bytes."
     );
   }
 
-  return apiRequest("/auth/register", {
-    method: "POST",
+  return apiRequest(
+    "/auth/register",
+    {
+      method: "POST",
 
-    body: {
-      name: cleanName,
-      email: cleanEmail,
-      phone: cleanPhone,
-      password,
-    },
-  });
+      body: {
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        password,
+      },
+    }
+  );
 }
 
 // ========================================
 // OWNER REGISTRATION
 // ========================================
 
-export async function registerOwner(formData) {
+export async function registerOwner(
+  formData
+) {
   if (USE_LIVE_AUTH) {
     throw new Error(
       "Owner accounts must be provisioned by the backend administrator."
     );
   }
 
-  return mockAuth.registerOwner(formData);
+  return mockAuth.registerOwner(
+    formData
+  );
 }
 
 // ========================================
@@ -336,9 +416,12 @@ export async function logoutOwner() {
   }
 
   try {
-    await apiRequest("/auth/logout", {
-      method: "POST",
-    });
+    await apiRequest(
+      "/auth/logout",
+      {
+        method: "POST",
+      }
+    );
   } catch (error) {
     if (
       error.status !== 401 &&
