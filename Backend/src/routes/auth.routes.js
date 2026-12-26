@@ -9,6 +9,8 @@ import {
   register,
   login,
   verifyEmail,
+  getme,
+  logout
 } from "../controller/auth.controller.js";
 
 const router = express.Router();
