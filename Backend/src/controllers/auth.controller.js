@@ -105,7 +105,7 @@ export const register = async (req, res) => {
       },
       secret,
       {
-        expiresIn: "15m",
+        expiresIn: "7d",
         algorithm: "HS256",
       },
     );
