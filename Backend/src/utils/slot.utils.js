@@ -117,3 +117,68 @@ export const reserveSlots = async (lesson, session) => {
 export const releaseSlots = async (lessonId, session) => {
   await slotLockModel.deleteMany({ lesson: lessonId }, { session });
 };
+
+export const replaceSlotLocks = async (lesson, session) => {
+  const oldLocks = await slotLockModel
+    .find({ lesson: lesson._id })
+    .session(session);
+
+  const resources = [
+    {
+      resourceType: "learner",
+      resourceId: lesson.learner,
+    },
+    {
+      resourceType: "instructor",
+      resourceId: lesson.instructor,
+    },
+    {
+      resourceType: "vehicle",
+      resourceId: lesson.vehicle,
+    },
+  ];
+
+  const newLocks = [];
+
+  for (
+    let time = lesson.startTime.getTime();
+    time < lesson.endTime.getTime();
+    time += SLOT_MS
+  ) {
+    for (const resource of resources) {
+      newLocks.push({
+        ...resource,
+        slotStart: new Date(time),
+        lesson: lesson._id,
+      });
+    }
+  }
+
+  const getKey = (lock) =>
+    `${lock.resourceType}:${lock.resourceId}:${lock.slotStart.getTime()}`;
+
+  const oldKeys = new Set(oldLocks.map(getKey));
+  const newKeys = new Set(newLocks.map(getKey));
+
+  const locksToInsert = newLocks.filter(
+    (lock) => !oldKeys.has(getKey(lock))
+  );
+
+  const locksToDelete = oldLocks
+    .filter((lock) => !newKeys.has(getKey(lock)))
+    .map((lock) => lock._id);
+
+  if (locksToInsert.length) {
+    await slotLockModel.insertMany(
+      locksToInsert,
+      { session }
+    );
+  }
+
+  if (locksToDelete.length) {
+    await slotLockModel.deleteMany(
+      { _id: { $in: locksToDelete } },
+      { session }
+    );
+  }
+};

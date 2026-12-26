@@ -14,6 +14,10 @@ import {
   reserveSlots,
 } from "../utils/slot.utils.js";
 
+import {
+  notifyLessonEvent,
+} from "./notification.service.js";
+
 // ================= VALIDATE ID =================
 
 const validateId = (id) => {
@@ -289,6 +293,16 @@ export const bookLesson = async ({
     enrollment.practicalCredits.reserved += 1;
 
     await enrollment.save({ session });
+
+    // ================= BOOKING NOTIFICATION =================
+
+    await notifyLessonEvent({
+      lesson: newLesson,
+      type: "lesson_booked",
+      session,
+    });
+
+    // ================= RETURN LESSON =================
 
     return newLesson;
   });

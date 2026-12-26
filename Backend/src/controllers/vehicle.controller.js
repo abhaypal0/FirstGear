@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import vehicleModel from "../models/vehicle.model.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-
+import { handleResourceDisruption } from "../services/disruption.service.js";
 // ================= ERROR HELPER =================
 
 const fail = (statusCode, message) => {
@@ -282,22 +282,26 @@ export const addMaintenanceRecord = asyncHandler(async (req, res) => {
 
 // ================= REPORT BREAKDOWN =================
 
+
 export const reportBreakdown = asyncHandler(async (req, res) => {
+  const { id } = req.params;
   const { reason } = req.body;
+
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    fail(400, "Invalid vehicle ID");
+  }
 
   if (typeof reason !== "string" || !reason.trim()) {
     fail(400, "Breakdown reason is required");
   }
 
-  const vehicle = await findVehicle(req.params.id);
+  const vehicle = await vehicleModel.findById(id);
 
-  if (vehicle.status === "breakdown") {
-    fail(409, "Vehicle is already marked as breakdown");
+  if (!vehicle) {
+    fail(404, "Vehicle not found");
   }
 
-  if (vehicle.status === "inactive") {
-    fail(400, "Vehicle is inactive");
-  }
+  // Mark vehicle unavailable
 
   vehicle.status = "breakdown";
 
@@ -309,12 +313,24 @@ export const reportBreakdown = asyncHandler(async (req, res) => {
 
   await vehicle.save();
 
+  // Recover affected lessons
+
+  const recovery = await handleResourceDisruption({
+    type: "vehicle_breakdown",
+    resourceId: vehicle._id,
+    reason: reason.trim(),
+    reportedBy: req.user.id,
+    startDate: vehicle.breakdownDetails.reportedAt,
+  });
+
   res.status(200).json({
     success: true,
     message: "Vehicle breakdown reported successfully",
     vehicle,
+    recovery,
   });
 });
+
 
 // ================= GET AVAILABLE VEHICLES =================
 

@@ -1,51 +1,136 @@
+
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
-import { config } from "./config/config.js";
 import helmet from "helmet";
-import { errorHandler, notFound } from "./middlewares/error.middleware.js";
+
+import config from "./config/config.js";
+
+// ================= ERROR MIDDLEWARE =================
+
+import {
+  errorHandler,
+  notFound,
+} from "./middlewares/error.middleware.js";
+
+// ================= ROUTES =================
+
+import authRoutes from "./routes/auth.routes.js";
 import courseRoutes from "./routes/course.routes.js";
 import leadRoutes from "./routes/lead.routes.js";
-import router from "./routes/auth.routes.js";
 import enrollmentRoutes from "./routes/enrollment.routes.js";
 import instructorRoutes from "./routes/instructor.routes.js";
 import vehicleRoutes from "./routes/vehicle.routes.js";
 import lessonRoutes from "./routes/lesson.routes.js";
 import slotRoutes from "./routes/slot.routes.js";
 import schedulingRoutes from "./routes/scheduling.routes.js";
+import reschedulingRoutes from "./routes/rescheduling.routes.js";
+import disruptionRoutes from "./routes/disruption.routes.js";
+import notificationRoutes from "./routes/notification.routes.js";
+import challanRoutes from "./routes/challan.routes.js";
+import progressRoutes from "./routes/progress.routes.js";
+import rtoRoutes from "./routes/rto.routes.js";
+
+// ================= INITIALIZE EXPRESS =================
+
 const app = express();
 
+// ================= GLOBAL MIDDLEWARE =================
+
 app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+
+app.use(
+  express.urlencoded({
+    extended: true,
+  })
+);
+
 app.use(cookieParser());
+
 app.use(helmet());
+
 app.use(
   cors({
     origin: config.CLIENT_URL,
     credentials: true,
-  }),
+  })
 );
 
-// Health check
+// ================= HEALTH CHECK =================
+
 app.get("/api/health", (req, res) => {
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
     message: "FirstGear API is running",
   });
 });
 
-// Register all API routes here
+// ================= AUTH ROUTES =================
+
+app.use("/api/auth", authRoutes);
+
+// ================= COURSE ROUTES =================
+
 app.use("/api/courses", courseRoutes);
+
+// ================= LEAD ROUTES =================
+
 app.use("/api/leads", leadRoutes);
-app.use("/api/auth",router)
+
+// ================= ENROLLMENT ROUTES =================
+
 app.use("/api/enrollments", enrollmentRoutes);
+
+// ================= INSTRUCTOR ROUTES =================
+
 app.use("/api/instructors", instructorRoutes);
+
+// ================= VEHICLE ROUTES =================
+
 app.use("/api/vehicles", vehicleRoutes);
+
+// ================= LESSON ROUTES =================
+
 app.use("/api/lessons", lessonRoutes);
+
+// ================= SLOT ROUTES =================
+
 app.use("/api/slots", slotRoutes);
+
+// ================= SCHEDULING ROUTES =================
+
 app.use("/api/scheduling", schedulingRoutes);
-// Error middlewares (always at the end)
+
+// ================= RESCHEDULING ROUTES =================
+
+app.use("/api/rescheduling", reschedulingRoutes);
+
+// ================= DISRUPTION ROUTES =================
+
+app.use("/api/disruptions", disruptionRoutes);
+
+// ================= NOTIFICATION ROUTES =================
+
+app.use("/api/notifications", notificationRoutes);
+
+// ================= TRAFFIC CHALLAN ROUTES =================
+
+app.use("/api/challans", challanRoutes);
+
+// ================= LEARNER PROGRESS ROUTES =================
+
+app.use("/api/progress", progressRoutes);
+
+// ================= RTO AND LICENCE ROUTES =================
+
+app.use("/api/rto", rtoRoutes);
+
+// ================= ERROR HANDLING =================
+
 app.use(notFound);
+
 app.use(errorHandler);
+
+// ================= EXPORT APP =================
 
 export default app;

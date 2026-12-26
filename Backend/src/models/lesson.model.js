@@ -1,7 +1,10 @@
+
 import mongoose from "mongoose";
 
 const lessonSchema = new mongoose.Schema(
   {
+    // ================= REFERENCES =================
+
     learner: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -26,6 +29,8 @@ const lessonSchema = new mongoose.Schema(
       required: true,
     },
 
+    // ================= LESSON TIMING =================
+
     startTime: {
       type: Date,
       required: true,
@@ -48,6 +53,8 @@ const lessonSchema = new mongoose.Schema(
       required: true,
     },
 
+    // ================= LEARNER PREFERENCES =================
+
     preferences: {
       instructorGender: {
         type: String,
@@ -67,17 +74,34 @@ const lessonSchema = new mongoose.Schema(
       },
     },
 
+    // ================= LESSON STATUS =================
+
     status: {
       type: String,
-      enum: ["scheduled", "in_progress", "completed", "cancelled", "no_show"],
+      enum: [
+        "scheduled",
+        "in_progress",
+        "completed",
+        "cancelled",
+        "no_show",
+      ],
       default: "scheduled",
     },
 
+    // ================= CREDIT MANAGEMENT =================
+
     creditStatus: {
       type: String,
-      enum: ["reserved", "consumed", "refunded", "forfeited"],
+      enum: [
+        "reserved",
+        "consumed",
+        "refunded",
+        "forfeited",
+      ],
       default: "reserved",
     },
+
+    // ================= CANCELLATION =================
 
     cancellationReason: {
       type: String,
@@ -96,6 +120,8 @@ const lessonSchema = new mongoose.Schema(
       default: null,
     },
 
+    // ================= ACTUAL LESSON TIMING =================
+
     actualStartTime: {
       type: Date,
       default: null,
@@ -112,6 +138,89 @@ const lessonSchema = new mongoose.Schema(
       default: "",
     },
 
+    // ================= RESCHEDULING =================
+
+    rescheduleCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    lastRescheduledAt: {
+      type: Date,
+      default: null,
+    },
+
+    rescheduleHistory: [
+      {
+        previousStartTime: {
+          type: Date,
+          required: true,
+        },
+
+        previousEndTime: {
+          type: Date,
+          required: true,
+        },
+
+        previousInstructor: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "Instructor",
+          required: true,
+        },
+
+        previousVehicle: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "Vehicle",
+          required: true,
+        },
+
+        reason: {
+          type: String,
+          trim: true,
+          required: true,
+        },
+
+        rescheduledBy: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+          required: true,
+        },
+
+        rescheduledAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
+
+    // ================= DISRUPTION MANAGEMENT =================
+
+    disruptionStatus: {
+      type: String,
+      enum: [
+        "none",
+        "pending",
+        "awaiting_consent",
+        "awaiting_reschedule",
+      ],
+      default: "none",
+    },
+
+    currentDisruption: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Disruption",
+      default: null,
+    },
+
+    reassignmentCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    // ================= BOOKING DETAILS =================
+
     bookedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -121,29 +230,63 @@ const lessonSchema = new mongoose.Schema(
   {
     timestamps: true,
     optimisticConcurrency: true,
-  },
+  }
 );
 
-// ================= VALIDATION =================
+// ================= VALIDATIONS =================
 
 lessonSchema.pre("validate", function () {
   if (this.startTime && this.endTime) {
     if (this.endTime <= this.startTime) {
-      this.invalidate("endTime", "End time must be after start time");
+      this.invalidate(
+        "endTime",
+        "End time must be after start time"
+      );
     }
 
-    const duration = (this.endTime - this.startTime) / 60000;
+    const duration =
+      (this.endTime - this.startTime) / 60000;
 
     if (duration !== this.durationMins) {
-      this.invalidate("durationMins", "Invalid lesson duration");
+      this.invalidate(
+        "durationMins",
+        "Invalid lesson duration"
+      );
     }
   }
+
+  // Home pickup requires pickup address
 
   if (
     this.preferences?.homePickup &&
     !this.preferences?.pickupAddress?.trim()
   ) {
-    this.invalidate("preferences.pickupAddress", "Pickup address is required");
+    this.invalidate(
+      "preferences.pickupAddress",
+      "Pickup address is required"
+    );
+  }
+
+  // Disruption status and reference must be consistent
+
+  if (
+    this.disruptionStatus !== "none" &&
+    !this.currentDisruption
+  ) {
+    this.invalidate(
+      "currentDisruption",
+      "Active disruption reference is required"
+    );
+  }
+
+  if (
+    this.disruptionStatus === "none" &&
+    this.currentDisruption
+  ) {
+    this.invalidate(
+      "currentDisruption",
+      "Resolved lesson cannot have an active disruption"
+    );
   }
 });
 
@@ -169,6 +312,18 @@ lessonSchema.index({
   status: 1,
 });
 
-const lessonModel = mongoose.model("Lesson", lessonSchema);
+// Find lessons requiring disruption recovery
+
+lessonSchema.index({
+  disruptionStatus: 1,
+  startTime: 1,
+});
+
+// ================= MODEL =================
+
+const lessonModel = mongoose.model(
+  "Lesson",
+  lessonSchema
+);
 
 export default lessonModel;

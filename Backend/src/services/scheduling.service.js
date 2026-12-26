@@ -129,6 +129,7 @@ export const getEligibleInstructors = async ({
   startTime,
   endTime,
   instructorGender = "any",
+  session = null,
 }) => {
   const filter = {
     status: "active",
@@ -142,16 +143,23 @@ export const getEligibleInstructors = async ({
     filter.gender = instructorGender;
   }
 
-  const instructors = await instructorModel.find(filter);
+  const instructors = await instructorModel
+    .find(filter)
+    .session(session);
 
-  const activeUsers = await userModel.find({
-    _id: {
-      $in: instructors.map((instructor) => instructor.user),
-    },
-    role: "instructor",
-    status: "active",
-    verified: true,
-  }).select("_id");
+  const activeUsers = await userModel
+    .find({
+      _id: {
+        $in: instructors.map(
+          (instructor) => instructor.user
+        ),
+      },
+      role: "instructor",
+      status: "active",
+      verified: true,
+    })
+    .select("_id")
+    .session(session);
 
   const activeUserIds = new Set(
     activeUsers.map((user) => user._id.toString())
@@ -192,6 +200,7 @@ export const getEligibleInstructors = async ({
 export const getEligibleVehicles = async ({
   vehicleType,
   endTime,
+  session = null,
 }) => {
   const filter = {
     status: "active",
@@ -203,7 +212,9 @@ export const getEligibleVehicles = async ({
     filter.hasDualControls = true;
   }
 
-  const vehicles = await vehicleModel.find(filter);
+  const vehicles = await vehicleModel
+    .find(filter)
+    .session(session);
 
   return vehicles.filter((vehicle) => {
     const validPUC =
@@ -229,8 +240,10 @@ export const getFreeResources = async ({
   vehicles,
   startTime,
   endTime,
+  excludeLessonId = null,
+  session = null,
 }) => {
-  const locks = await slotLockModel.find({
+  const filter = {
     slotStart: {
       $gte: startTime,
       $lt: endTime,
@@ -254,7 +267,19 @@ export const getFreeResources = async ({
         },
       },
     ],
-  });
+  };
+
+  // Ignore current lesson during rescheduling
+
+  if (excludeLessonId) {
+    filter.lesson = {
+      $ne: excludeLessonId,
+    };
+  }
+
+  const locks = await slotLockModel
+    .find(filter)
+    .session(session);
 
   const learnerBusy = locks.some(
     (lock) => lock.resourceType === "learner"
@@ -290,7 +315,9 @@ export const getFreeResources = async ({
 export const rankResources = async (
   resources,
   field,
-  startTime
+  startTime,
+  session = null,
+  excludeLessonId = null
 ) => {
   if (!resources.length) {
     return [];
@@ -309,36 +336,48 @@ export const rankResources = async (
     dayStart.getTime() + 24 * 60 * 60 * 1000
   );
 
-  const workload = await lessonModel.aggregate([
-    {
-      $match: {
-        [field]: {
-          $in: resources.map((resource) => resource._id),
-        },
+  const filter = {
+    [field]: {
+      $in: resources.map((resource) => resource._id),
+    },
 
-        startTime: {
-          $gte: dayStart,
-          $lt: dayEnd,
-        },
+    startTime: {
+      $gte: dayStart,
+      $lt: dayEnd,
+    },
 
-        status: {
-          $in: [
-            "scheduled",
-            "in_progress",
-            "completed",
-          ],
+    status: {
+      $in: [
+        "scheduled",
+        "in_progress",
+        "completed",
+      ],
+    },
+  };
+
+  // Do not count the lesson being rescheduled
+
+  if (excludeLessonId) {
+    filter._id = {
+      $ne: new mongoose.Types.ObjectId(excludeLessonId),
+    };
+  }
+
+  const workload = await lessonModel
+    .aggregate([
+      {
+        $match: filter,
+      },
+      {
+        $group: {
+          _id: `$${field}`,
+          totalMinutes: {
+            $sum: "$durationMins",
+          },
         },
       },
-    },
-    {
-      $group: {
-        _id: `$${field}`,
-        totalMinutes: {
-          $sum: "$durationMins",
-        },
-      },
-    },
-  ]);
+    ])
+    .session(session);
 
   const workloadMap = new Map(
     workload.map((item) => [
@@ -369,6 +408,8 @@ export const selectBestResources = async ({
   durationMins,
   startTime,
   instructorGender = "any",
+  excludeLessonId = null,
+  session = null,
 }) => {
   if (![30, 45, 60].includes(durationMins)) {
     fail(400, "Invalid lesson duration");
@@ -382,17 +423,25 @@ export const selectBestResources = async ({
 
   validateSlot(start, end);
 
+  // Find eligible instructors
+
   const instructors = await getEligibleInstructors({
     vehicleType,
     startTime: start,
     endTime: end,
     instructorGender,
+    session,
   });
+
+  // Find eligible vehicles
 
   const vehicles = await getEligibleVehicles({
     vehicleType,
     endTime: end,
+    session,
   });
+
+  // Remove already booked resources
 
   const free = await getFreeResources({
     learnerId,
@@ -400,6 +449,8 @@ export const selectBestResources = async ({
     vehicles,
     startTime: start,
     endTime: end,
+    excludeLessonId,
+    session,
   });
 
   if (
@@ -410,16 +461,24 @@ export const selectBestResources = async ({
     return null;
   }
 
+  // Rank instructors by daily workload
+
   const rankedInstructors = await rankResources(
     free.instructors,
     "instructor",
-    start
+    start,
+    session,
+    excludeLessonId
   );
+
+  // Rank vehicles by daily usage
 
   const rankedVehicles = await rankResources(
     free.vehicles,
     "vehicle",
-    start
+    start,
+    session,
+    excludeLessonId
   );
 
   return {
@@ -479,13 +538,17 @@ export const getAvailableSlots = async ({
     `${date}T20:00:00+05:30`
   );
 
+  const durationMs = durationMins * 60 * 1000;
+
   const availableSlots = [];
 
   for (
     let time = dayStart.getTime();
-    time + durationMins * 60 * 1000 <= dayEnd.getTime();
+    time + durationMs <= dayEnd.getTime();
     time += SLOT_MS
   ) {
+    // Ignore past timings
+
     if (time <= Date.now()) {
       continue;
     }
@@ -493,7 +556,7 @@ export const getAvailableSlots = async ({
     const startTime = new Date(time);
 
     const endTime = new Date(
-      time + durationMins * 60 * 1000
+      time + durationMs
     );
 
     const instructors = await getEligibleInstructors({
@@ -563,6 +626,8 @@ export const autoBookLesson = async ({
   const { vehicleType, durationMins } =
     enrollment.courseSnapshot;
 
+  // Maximum three attempts in case of slot conflicts
+
   for (let attempt = 0; attempt < 3; attempt++) {
     const selected = await selectBestResources({
       learnerId: enrollment.learner,
@@ -593,5 +658,8 @@ export const autoBookLesson = async ({
     }
   }
 
-  fail(409, "Slot is no longer available. Please try again");
+  fail(
+    409,
+    "Slot is no longer available. Please try again"
+  );
 };

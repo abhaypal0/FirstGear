@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
-
+import { handleResourceDisruption } from "../services/disruption.service.js";
 import instructorModel from "../models/instructor.model.js";
 import userModel from "../models/user.model.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -538,45 +538,86 @@ export const updateLeaveStatus = asyncHandler(async (req, res) => {
 
 // ================= REPORT SICK =================
 
+
+
 export const reportSick = asyncHandler(async (req, res) => {
-  const { endDate, reason } = req.body;
+  const { startDate, endDate, reason } = req.body;
+
+  if (typeof reason !== "string" || !reason.trim()) {
+    fail(400, "Sickness reason is required");
+  }
+
+  if (!startDate || !endDate) {
+    fail(400, "Start date and end date are required");
+  }
+
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    end <= start ||
+    end <= new Date()
+  ) {
+    fail(400, "Invalid sickness period");
+  }
 
   const instructor = await instructorModel.findOne({
     user: req.user.id,
-    status: "active",
   });
 
   if (!instructor) {
-    fail(404, "Active instructor profile not found");
+    fail(404, "Instructor profile not found");
   }
 
-  const { start, end } = parseDateRange(new Date(), endDate);
-
-  if (hasOverlappingLeave(instructor, start, end, null, ["approved"])) {
-    fail(409, "Approved leave already overlaps");
+  if (instructor.status !== "active") {
+    fail(400, "Instructor is not active");
   }
+
+  const overlappingLeave = instructor.leaves.some(
+    (leave) =>
+      leave.status === "approved" &&
+      leave.startDate < end &&
+      leave.endDate > start
+  );
+
+  if (overlappingLeave) {
+    fail(409, "An approved leave already exists for this period");
+  }
+
+  // Create approved sick leave
 
   instructor.leaves.push({
     type: "sick",
     startDate: start,
     endDate: end,
-    reason: reason || "Emergency sick leave",
+    reason: reason.trim(),
     status: "approved",
-    approvedBy: null,
   });
 
   await instructor.save();
 
-  // Recovery engine integration will be added
-  // after lesson scheduling is implemented.
+  // Recover affected lessons
 
-  return res.status(201).json({
-    message: "Sick leave reported successfully",
+  const recovery = await handleResourceDisruption({
+    type: "instructor_sickness",
+    resourceId: instructor._id,
+    reason: "Instructor unavailable due to sickness",
+    reportedBy: req.user.id,
+    startDate: start,
+    endDate: end,
+  });
+
+  res.status(200).json({
     success: true,
-    leave: instructor.leaves.at(-1),
-    recoveryPending: true,
+    message: "Sick leave reported successfully",
+    leave: instructor.leaves[instructor.leaves.length - 1],
+    recovery,
   });
 });
+
+
 
 // ================= AVAILABLE INSTRUCTORS =================
 
