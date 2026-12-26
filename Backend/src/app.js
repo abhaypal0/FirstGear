@@ -28,6 +28,7 @@ import progressRoutes from "./routes/progress.routes.js";
 import rtoRoutes from "./routes/rto.routes.js";
 import payrollRoutes from "./routes/payroll.routes.js";
 import simulatorRoutes from "./routes/simulator.routes.js";
+import dashboardRoutes from "./routes/dashboard.routes.js";
 
 // ================= INITIALIZE EXPRESS =================
 
@@ -130,6 +131,10 @@ app.use("/api/payroll", payrollRoutes);
 // ================= SIMULATOR ROUTES =================
 
 app.use("/api/simulators", simulatorRoutes);
+
+// ================= DASHBOARD ROUTES =================
+
+app.use("/api/dashboard", dashboardRoutes);
 
 // ================= ERROR HANDLING =================
 
