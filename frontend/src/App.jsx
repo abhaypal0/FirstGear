@@ -174,6 +174,7 @@ function DashboardDataNotice() {
   const { pathname } = useLocation();
 
   const liveModules = [
+  "/dashboard",
   "/courses",
   "/enquiries",
   "/learners",
@@ -181,6 +182,7 @@ function DashboardDataNotice() {
   "/vehicles",
   "/instructors",
   "/timetable",
+  "/licence",
 ];
 
   return (
