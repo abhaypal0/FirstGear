@@ -1,214 +1,271 @@
-const USERS_KEY = "firstgear-auth-users";
-const SESSION_KEY = "firstgear-auth-session";
+import * as mockAuth from "./mockApi.js";
 
-export const DEMO_ACCOUNT = {
-  name: "Aarav Patil",
-  schoolName: "FirstGear Driving School",
-  email: "owner@firstgear.in",
-  password: "FirstGear@123",
-};
+import {
+  apiRequest,
+} from "../../../services/api.js";
 
 // =====================================
-// STORAGE HELPERS
+// AUTHENTICATION MODE
 // =====================================
 
-function getUsers() {
-  try {
-    const stored = localStorage.getItem(USERS_KEY);
-    const users = stored ? JSON.parse(stored) : [];
+export const USE_LIVE_AUTH =
+  import.meta.env.VITE_AUTH_MODE === "api";
 
-    return Array.isArray(users) ? users : [];
-  } catch {
-    return [];
-  }
-}
+export const DEMO_ACCOUNT =
+  mockAuth.DEMO_ACCOUNT;
 
-function saveUsers(users) {
-  localStorage.setItem(
-    USERS_KEY,
-    JSON.stringify(users)
-  );
-}
+const STAFF_ROLES = [
+  "owner",
+  "admin",
+];
 
-function normalizeEmail(email) {
-  return email.trim().toLowerCase();
-}
+let currentUser = null;
 
 // =====================================
-// DEMO PASSWORD HASHING
+// USER ADAPTER
 // =====================================
 
-function generateSalt() {
-  const bytes = crypto.getRandomValues(
-    new Uint8Array(16)
-  );
-
-  return Array.from(bytes)
-    .map((byte) =>
-      byte.toString(16).padStart(2, "0")
-    )
-    .join("");
-}
-
-async function hashPassword(password, salt) {
-  const encoder = new TextEncoder();
-
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"]
-  );
-
-  const result = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      salt: encoder.encode(salt),
-      iterations: 100000,
-      hash: "SHA-256",
-    },
-    key,
-    256
-  );
-
-  return Array.from(new Uint8Array(result))
-    .map((byte) =>
-      byte.toString(16).padStart(2, "0")
-    )
-    .join("");
-}
-
-// =====================================
-// SESSION MANAGEMENT
-// =====================================
-
-function createSession(user) {
-  const session = {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    schoolName: user.schoolName,
-    role: "owner",
-  };
-
-  sessionStorage.setItem(
-    SESSION_KEY,
-    JSON.stringify(session)
-  );
-
-  return session;
-}
-
-export function getAuthSession() {
-  try {
-    const stored =
-      sessionStorage.getItem(SESSION_KEY);
-
-    if (!stored) {
-      return null;
-    }
-
-    const session = JSON.parse(stored);
-
-    return session?.email && session?.id
-      ? session
-      : null;
-  } catch {
+function normalizeUser(user) {
+  if (!user) {
     return null;
   }
+
+  const id = user.id || user._id;
+
+  if (!id || !user.email) {
+    return null;
+  }
+
+  return {
+    id: String(id),
+
+    name: user.name || "",
+
+    email: user.email,
+
+    phone: user.phone || "",
+
+    role: user.role,
+
+    avatar: user.avatar || "",
+
+    verified: user.verified,
+
+    schoolName:
+      user.schoolName ||
+      "FirstGear Driving School",
+  };
+}
+
+function isStaff(user) {
+  return Boolean(
+    user &&
+    STAFF_ROLES.includes(user.role)
+  );
+}
+
+// =====================================
+// CURRENT SESSION
+// =====================================
+
+export function getAuthSession() {
+  if (!USE_LIVE_AUTH) {
+    return mockAuth.getAuthSession();
+  }
+
+  return currentUser;
 }
 
 export function isAuthenticated() {
-  return Boolean(getAuthSession());
+  if (!USE_LIVE_AUTH) {
+    return mockAuth.isAuthenticated();
+  }
+
+  return isStaff(currentUser);
 }
 
 // =====================================
-// LOGIN
+// RESTORE SESSION AFTER REFRESH
+// =====================================
+
+export async function restoreAuthSession({
+  signal,
+} = {}) {
+  if (!USE_LIVE_AUTH) {
+    return mockAuth.getAuthSession();
+  }
+
+  try {
+    const response = await apiRequest(
+      "/auth/get-me",
+      {
+        signal,
+      }
+    );
+
+    if (signal?.aborted) {
+      return null;
+    }
+
+    const user = normalizeUser(
+      response.user
+    );
+
+    currentUser =
+      isStaff(user) ? user : null;
+
+    return currentUser;
+  } catch (error) {
+    if (
+      error.name === "AbortError" ||
+      signal?.aborted
+    ) {
+      throw error;
+    }
+
+    currentUser = null;
+
+    if (
+      error.status === 401 ||
+      error.status === 403
+    ) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+// =====================================
+// OWNER LOGIN
 // =====================================
 
 export async function loginOwner({
   email,
   password,
 }) {
-  // TODO: Replace mock login with Odoo authentication.
-  // TODO: Manage authenticated sessions on the backend.
-
-  const normalizedEmail = normalizeEmail(email);
-
-  if (!normalizedEmail || !password) {
-    throw new Error(
-      "Please enter your email and password."
-    );
-  }
-
-  // Hackathon demo account.
-
-  if (
-    normalizedEmail === DEMO_ACCOUNT.email &&
-    password === DEMO_ACCOUNT.password
-  ) {
-    return createSession({
-      id: "OWNER-DEMO",
-      name: DEMO_ACCOUNT.name,
-      email: DEMO_ACCOUNT.email,
-      schoolName: DEMO_ACCOUNT.schoolName,
+  if (!USE_LIVE_AUTH) {
+    return mockAuth.loginOwner({
+      email,
+      password,
     });
   }
 
-  const user = getUsers().find(
-    (item) => item.email === normalizedEmail
-  );
-
-  if (!user) {
-    throw new Error(
-      "Invalid email address or password."
-    );
-  }
-
-  const passwordHash = await hashPassword(
-    password,
-    user.salt
-  );
-
-  if (user.passwordHash !== passwordHash) {
-    throw new Error(
-      "Invalid email address or password."
-    );
-  }
-
-  return createSession(user);
-}
-
-// =====================================
-// REGISTER
-// =====================================
-
-export async function registerOwner({
-  name,
-  schoolName,
-  email,
-  password,
-}) {
-  // TODO: Create owner and driving school records in Odoo.
-  // TODO: Move password validation and storage to the backend.
-
-  const normalizedEmail = normalizeEmail(email);
+  const cleanEmail = String(
+    email || ""
+  )
+    .trim()
+    .toLowerCase();
 
   if (
-    !name.trim() ||
-    !schoolName.trim() ||
-    !normalizedEmail ||
+    !cleanEmail ||
     !password
   ) {
     throw new Error(
-      "Please complete all required fields."
+      "Email and password are required."
+    );
+  }
+
+  currentUser = null;
+
+  const response = await apiRequest(
+    "/auth/login",
+    {
+      method: "POST",
+
+      body: {
+        email: cleanEmail,
+        password,
+      },
+    }
+  );
+
+  const user = normalizeUser(
+    response.user
+  );
+
+  if (!isStaff(user)) {
+    // The owner portal is staff-only.
+    // A learner account must not become
+    // an owner session.
+
+    try {
+      await apiRequest(
+        "/auth/logout",
+        {
+          method: "POST",
+        }
+      );
+    } catch {
+      // Do not create a frontend session
+      // even if server logout fails.
+    }
+
+    throw new Error(
+      "Please sign in with an owner or administrator account. Learner dashboard access is not available yet."
+    );
+  }
+
+  // Confirm that the cookie and backend
+  // authentication middleware actually work.
+
+  const session =
+    await restoreAuthSession();
+
+  if (!session) {
+    throw new Error(
+      "Login succeeded, but the server session could not be verified. Check the JWT and cookie configuration."
+    );
+  }
+
+  return session;
+}
+
+// =====================================
+// LEARNER REGISTRATION
+// =====================================
+
+export async function registerLearner({
+  name,
+  phone,
+  email,
+  password,
+}) {
+  if (!USE_LIVE_AUTH) {
+    throw new Error(
+      "Learner registration requires API mode."
+    );
+  }
+
+  const cleanName = String(
+    name || ""
+  ).trim();
+
+  const cleanEmail = String(
+    email || ""
+  )
+    .trim()
+    .toLowerCase();
+
+  const digits = String(
+    phone || ""
+  ).replace(/\D/g, "");
+
+  const cleanPhone =
+    digits.length === 12 &&
+    digits.startsWith("91")
+      ? digits.slice(2)
+      : digits;
+
+  if (!cleanName) {
+    throw new Error(
+      "Please enter your name."
     );
   }
 
   if (
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-      normalizedEmail
+      cleanEmail
     )
   ) {
     throw new Error(
@@ -216,54 +273,87 @@ export async function registerOwner({
     );
   }
 
-  if (password.length < 8) {
+  if (
+    !/^[6-9]\d{9}$/.test(
+      cleanPhone
+    )
+  ) {
     throw new Error(
-      "Password must contain at least 8 characters."
+      "Please enter a valid 10-digit Indian mobile number."
     );
   }
 
-  const users = getUsers();
-
-  const alreadyExists =
-    normalizedEmail === DEMO_ACCOUNT.email ||
-    users.some(
-      (user) => user.email === normalizedEmail
-    );
-
-  if (alreadyExists) {
+  if (
+    typeof password !== "string" ||
+    password.length < 8 ||
+    new TextEncoder()
+      .encode(password).length > 72
+  ) {
     throw new Error(
-      "An account with this email already exists."
+      "Password must be at least 8 characters and at most 72 bytes."
     );
   }
 
-  const salt = generateSalt();
+  return apiRequest(
+    "/auth/register",
+    {
+      method: "POST",
 
-  const passwordHash = await hashPassword(
-    password,
-    salt
+      body: {
+        name: cleanName,
+
+        email: cleanEmail,
+
+        phone: cleanPhone,
+
+        password,
+      },
+    }
   );
+}
 
-  const newUser = {
-    id: crypto.randomUUID(),
-    name: name.trim(),
-    schoolName: schoolName.trim(),
-    email: normalizedEmail,
-    salt,
-    passwordHash,
-    createdAt: new Date().toISOString(),
-  };
+// =====================================
+// MOCK OWNER REGISTRATION
+// =====================================
 
-  saveUsers([...users, newUser]);
+export async function registerOwner(
+  formData
+) {
+  if (USE_LIVE_AUTH) {
+    throw new Error(
+      "Owner accounts must be provisioned by the backend administrator."
+    );
+  }
 
-  return createSession(newUser);
+  return mockAuth.registerOwner(
+    formData
+  );
 }
 
 // =====================================
 // LOGOUT
 // =====================================
 
-export function logoutOwner() {
-  // TODO: Invalidate the Odoo server session.
+export async function logoutOwner() {
+  if (!USE_LIVE_AUTH) {
+    return mockAuth.logoutOwner();
+  }
 
-  sessionStorage.removeItem(SESSION_KEY);
+  try {
+    await apiRequest(
+      "/auth/logout",
+      {
+        method: "POST",
+      }
+    );
+  } catch (error) {
+    if (
+      error.status !== 401 &&
+      error.status !== 403
+    ) {
+      throw error;
+    }
+  }
+
+  currentUser = null;
 }
