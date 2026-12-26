@@ -1,10 +1,12 @@
-
 import userModel from "../models/user.model.js";
-import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import validator from "validator";
 import { sendEmail } from "../services/email.js";
-
+import { redis } from "../config/redis.js";
+import { config } from "../config/config.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import jwt from "jsonwebtoken";
+import { ApiError } from "../utils/ApiError.js";
 // ================= COOKIE OPTIONS =================
 
 const authCookieOptions = {
@@ -52,10 +54,7 @@ export const register = async (req, res) => {
       });
     }
 
-    if (
-      password.length < 8 ||
-      Buffer.byteLength(password, "utf8") > 72
-    ) {
+    if (password.length < 8 || Buffer.byteLength(password, "utf8") > 72) {
       return res.status(400).json({
         message: "Password must be at least 8 characters and at most 72 bytes",
         success: false,
@@ -106,18 +105,16 @@ export const register = async (req, res) => {
       {
         expiresIn: "15m",
         algorithm: "HS256",
-      }
+      },
     );
 
     // Create verification URL
 
     const backendUrl = (
-      process.env.BACKEND_URL ||
-      `http://localhost:${process.env.PORT || 5000}`
+      process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 5000}`
     ).replace(/\/$/, "");
 
-    const verificationUrl =
-      `${backendUrl}/api/auth/verify-email?token=${encodeURIComponent(verificationToken)}`;
+    const verificationUrl = `${backendUrl}/api/auth/verify-email?token=${encodeURIComponent(verificationToken)}`;
 
     // Send verification email
 
@@ -138,7 +135,7 @@ export const register = async (req, res) => {
         </a>
 
         <p>This link will expire in 15 minutes.</p>
-      `
+      `,
     ).catch(async (error) => {
       await userModel.deleteOne({
         _id: user._id,
@@ -149,11 +146,9 @@ export const register = async (req, res) => {
     });
 
     return res.status(201).json({
-      message:
-        "Registration successful. Please verify your email.",
+      message: "Registration successful. Please verify your email.",
       success: true,
     });
-
   } catch (error) {
     console.error("Register Error:", error.message);
 
@@ -178,7 +173,6 @@ export const register = async (req, res) => {
   }
 };
 
-
 // ================= VERIFY EMAIL =================
 
 export const verifyEmail = async (req, res) => {
@@ -186,17 +180,13 @@ export const verifyEmail = async (req, res) => {
     const { token } = req.query;
 
     if (!token || typeof token !== "string") {
-      return res.status(400).send(
-        "Verification token is missing."
-      );
+      return res.status(400).send("Verification token is missing.");
     }
 
     const secret = process.env.EMAIL_VERIFICATION_SECRET;
 
     if (!secret) {
-      return res.status(500).send(
-        "Verification secret is not configured."
-      );
+      return res.status(500).send("Verification secret is not configured.");
     }
 
     const decoded = jwt.verify(token, secret, {
@@ -204,9 +194,7 @@ export const verifyEmail = async (req, res) => {
     });
 
     if (decoded.purpose !== "email_verification") {
-      return res.status(400).send(
-        "Invalid verification token."
-      );
+      return res.status(400).send("Invalid verification token.");
     }
 
     const user = await userModel.findOne({
@@ -235,28 +223,20 @@ export const verifyEmail = async (req, res) => {
       <p>Your account is now verified.</p>
       <p>You can login to your account.</p>
     `);
-
   } catch (error) {
     if (error.name === "TokenExpiredError") {
-      return res.status(400).send(
-        "Verification link has expired."
-      );
+      return res.status(400).send("Verification link has expired.");
     }
 
     if (error.name === "JsonWebTokenError") {
-      return res.status(400).send(
-        "Invalid verification link."
-      );
+      return res.status(400).send("Invalid verification link.");
     }
 
     console.error("Verification Error:", error.message);
 
-    return res.status(500).send(
-      "Email verification failed."
-    );
+    return res.status(500).send("Email verification failed.");
   }
 };
-
 
 // ================= LOGIN =================
 
@@ -287,10 +267,7 @@ export const login = async (req, res) => {
       });
     }
 
-    const isPasswordMatched = await bcrypt.compare(
-      password,
-      user.password
-    );
+    const isPasswordMatched = await bcrypt.compare(password, user.password);
 
     if (!isPasswordMatched) {
       return res.status(401).json({
@@ -334,7 +311,7 @@ export const login = async (req, res) => {
       {
         expiresIn: "7d",
         algorithm: "HS256",
-      }
+      },
     );
 
     // Update last login
@@ -366,7 +343,6 @@ export const login = async (req, res) => {
         lastLogin: user.lastLogin,
       },
     });
-
   } catch (error) {
     console.error("Login Error:", error.message);
 
@@ -376,7 +352,6 @@ export const login = async (req, res) => {
     });
   }
 };
-
 
 // ================= GET CURRENT USER =================
 
@@ -414,7 +389,6 @@ export const getme = async (req, res) => {
       success: true,
       user,
     });
-
   } catch (error) {
     console.error("Get User Error:", error.message);
 
@@ -425,24 +399,64 @@ export const getme = async (req, res) => {
   }
 };
 
-
 // ================= LOGOUT =================
 
-export const logout = async (req, res) => {
-  try {
-    res.clearCookie("token", authCookieOptions);
+export const logout = asyncHandler(async (req, res) => {
+  const token = req.token;
 
-    return res.status(200).json({
-      message: "Logout successful",
-      success: true,
-    });
+  const ttl = req.user.exp - Math.floor(Date.now() / 1000);
 
-  } catch (error) {
-    console.error("Logout Error:", error.message);
-
-    return res.status(500).json({
-      message: "Logout failed",
-      success: false,
-    });
+  if (ttl > 0) {
+    await redis.set(`blacklist:${token}`, "true", "EX", ttl);
   }
+
+  return res
+    .status(200)
+    .clearCookie("accessToken", {
+      httpOnly: true,
+      secure: config.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+    })
+    .json({
+      success: true,
+      message: "Logged out successfully",
+    });
+});
+
+// ================= GOOGLE LOGIN =================
+
+export const googleLogin = asyncHandler(async (req, res) => {
+  const user = req.user;
+
+  if (!user) {
+    throw new ApiError(401, "Google Authentication Failed");
+  }
+
+  const token = jwt.sign({ id: user._id }, config.JWT_SECRET, {
+    expiresIn: config.JWT_EXPIRES_IN,
+  });
+
+  res.cookie("token", token, {
+    httpOnly: true,
+    secure: config.NODE_ENV === "production",
+    sameSite: config.NODE_ENV === "production" ? "none" : "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+
+  return res.status(200).json({
+    message: "Google Login Successful",
+    success: true,
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+    },
+  });
+});
+
+// ================= GOOGLE FAILURE CONTROLLER =================
+
+export const googleFailure = (req, res, next) => {
+  next(new ApiError(401, "Google Authentication Failed"));
 };

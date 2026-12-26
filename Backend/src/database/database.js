@@ -1,12 +1,12 @@
 import mongoose from "mongoose";
+import { config } from "../config/config.js";
 
 const connectDB = async () => {
   try {
-    const connect = await mongoose.connect(process.env.MONGO_URI);
-    console.log(`MongoDB Connected: ${connect.connection.host}`);
+    const connect = await mongoose.connect(config.MONGOOSE_URL);
+    console.log("database connected");
   } catch (error) {
-    console.error(`Database Error: ${error.message}`);
-    process.exit(1); // Agar DB connect na ho, toh server ko band kar dein
+    console.log("error to connect database");
   }
 };
 
