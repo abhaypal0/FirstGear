@@ -1,8 +1,7 @@
-
 import express from "express";
 
 import {
-  isAuthenticated,
+  authUser,
   authorizeRoles,
 } from "../middlewares/auth.middleware.js";
 
@@ -18,7 +17,7 @@ import {
 
 const router = express.Router();
 
-router.use(isAuthenticated);
+router.use(authUser);
 
 const staffOnly = authorizeRoles("owner", "admin");
 

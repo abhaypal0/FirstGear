@@ -1,10 +1,6 @@
-
 import express from "express";
 
-import {
-  isAuthenticated,
-  authorizeRoles,
-} from "../middlewares/auth.middleware.js";
+import { authUser, authorizeRoles } from "../middlewares/auth.middleware.js";
 
 import {
   getAvailableLessonSlots,
@@ -15,26 +11,18 @@ const router = express.Router();
 
 // Authentication
 
-router.use(isAuthenticated);
+router.use(authUser);
 
 // Authorization
 
-router.use(
-  authorizeRoles("owner", "admin", "learner")
-);
+router.use(authorizeRoles("owner", "admin", "learner"));
 
 // Available lesson timings
 
-router.get(
-  "/available-slots",
-  getAvailableLessonSlots
-);
+router.get("/available-slots", getAvailableLessonSlots);
 
 // Automatic lesson booking
 
-router.post(
-  "/book",
-  bookAutomaticLesson
-);
+router.post("/book", bookAutomaticLesson);
 
 export default router;

@@ -1,9 +1,8 @@
-
 import mongoose from "mongoose";
 
 import rtoModel, {
-  RTO_DOCUMENT_TYPES,
-  RTO_APPLICATION_STATUSES,
+  DOCUMENT_TYPES,
+  RTO_STATUSES,
   LICENCE_CLASSES,
 } from "../models/rto.model.js";
 

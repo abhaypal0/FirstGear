@@ -1,4 +1,3 @@
-
 import {
   generateLessonReminders,
 } from "../services/reminder.service.js";

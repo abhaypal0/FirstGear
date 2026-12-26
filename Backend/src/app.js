@@ -1,17 +1,13 @@
-
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 
-import config from "./config/config.js";
+import { config } from "./config/config.js";
 
 // ================= ERROR MIDDLEWARE =================
 
-import {
-  errorHandler,
-  notFound,
-} from "./middlewares/error.middleware.js";
+import { errorHandler, notFound } from "./middlewares/error.middleware.js";
 
 // ================= ROUTES =================
 
@@ -30,6 +26,7 @@ import notificationRoutes from "./routes/notification.routes.js";
 import challanRoutes from "./routes/challan.routes.js";
 import progressRoutes from "./routes/progress.routes.js";
 import rtoRoutes from "./routes/rto.routes.js";
+import payrollRoutes from "./routes/payroll.routes.js";
 
 // ================= INITIALIZE EXPRESS =================
 
@@ -42,7 +39,7 @@ app.use(express.json());
 app.use(
   express.urlencoded({
     extended: true,
-  })
+  }),
 );
 
 app.use(cookieParser());
@@ -53,7 +50,7 @@ app.use(
   cors({
     origin: config.CLIENT_URL,
     credentials: true,
-  })
+  }),
 );
 
 // ================= HEALTH CHECK =================
@@ -124,6 +121,10 @@ app.use("/api/progress", progressRoutes);
 // ================= RTO AND LICENCE ROUTES =================
 
 app.use("/api/rto", rtoRoutes);
+
+// ================= PAYROLL ROUTES =================
+
+app.use("/api/payroll", payrollRoutes);
 
 // ================= ERROR HANDLING =================
 

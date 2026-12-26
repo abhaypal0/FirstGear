@@ -1,8 +1,7 @@
-
 import express from "express";
 
 import {
-  isAuthenticated,
+  authUser,
   authorizeRoles,
 } from "../middlewares/auth.middleware.js";
 
@@ -25,7 +24,7 @@ const router = express.Router();
 
 // ================= AUTHENTICATION =================
 
-router.use(isAuthenticated);
+router.use(authUser);
 
 // ================= ROLE AUTHORIZATION =================
 
