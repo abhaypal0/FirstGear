@@ -12,8 +12,10 @@ import {
 } from "motion/react";
 
 import {
+  BookOpen,
   CalendarDays,
   CarFront,
+  ClipboardList,
   ContactRound,
   LayoutDashboard,
   UsersRound,
@@ -40,6 +42,16 @@ const navigation = [
     label: "Dashboard",
     to: "/dashboard",
     icon: LayoutDashboard,
+  },
+  {
+    label: "Courses",
+    to: "/courses",
+    icon: BookOpen,
+  },
+  {
+    label: "Enquiries",
+    to: "/enquiries",
+    icon: ClipboardList,
   },
   {
     label: "Timetable",
@@ -109,20 +121,14 @@ function NavigationItem({
           ? undefined
           : { scale: 0.97 }
       }
-      transition={{
-        duration: 0.15,
-      }}
+      transition={{ duration: 0.15 }}
     >
 
       <NavLink
         to={item.to}
         end
         onClick={onNavigate}
-        title={
-          collapsed
-            ? item.label
-            : undefined
-        }
+        title={collapsed ? item.label : undefined}
         aria-label={item.label}
         className={({ isActive }) =>
           `relative isolate flex h-12 items-center overflow-hidden rounded-xl text-sm font-medium transition-colors duration-150 ${
@@ -136,10 +142,8 @@ function NavigationItem({
           }`
         }
       >
-
         {({ isActive }) => (
           <>
-
             {isActive && (
               reduceMotion ? (
                 <span className="absolute inset-0 -z-10 rounded-xl border border-white/10 bg-white/10" />
@@ -161,9 +165,7 @@ function NavigationItem({
 
             <Icon
               size={20}
-              strokeWidth={
-                isActive ? 2.2 : 1.8
-              }
+              strokeWidth={isActive ? 2.2 : 1.8}
               className="shrink-0"
               aria-hidden="true"
             />
@@ -176,24 +178,18 @@ function NavigationItem({
                     : { opacity: 0 }
                 }
                 animate={{ opacity: 1 }}
-                transition={{
-                  duration: 0.18,
-                }}
+                transition={{ duration: 0.18 }}
                 className="whitespace-nowrap"
               >
-
                 {item.label}
-
               </Motion.span>
             )}
 
             {isActive && !collapsed && (
               <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[#FFB800]" />
             )}
-
           </>
         )}
-
       </NavLink>
 
     </Motion.div>
@@ -220,8 +216,7 @@ export default function Sidebar({
     owner?.name || "School Owner";
 
   const schoolName =
-    owner?.schoolName ||
-    "FirstGear Driving School";
+    owner?.schoolName || "FirstGear Driving School";
 
   const toggleLabel = collapsed
     ? "Expand sidebar"
@@ -241,11 +236,11 @@ export default function Sidebar({
         className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-[radial-gradient(ellipse_at_top,rgba(255,184,0,0.045),transparent_75%)]"
       />
 
-      {/* FIRSTGEAR LOGO */}
+      {/* LOGO */}
 
       {showLogo && (
         <div
-          className={`relative mb-8 flex h-14 items-center ${
+          className={`relative mb-8 flex h-14 shrink-0 items-center ${
             collapsed
               ? "justify-center"
               : "px-2"
@@ -261,7 +256,7 @@ export default function Sidebar({
         </div>
       )}
 
-      {/* COLLAPSE / EXPAND BUTTON */}
+      {/* COLLAPSE / EXPAND */}
 
       {onToggleCollapse && (
         <Motion.button
@@ -276,9 +271,7 @@ export default function Sidebar({
               ? undefined
               : { scale: 0.94 }
           }
-          transition={{
-            duration: 0.15,
-          }}
+          transition={{ duration: 0.15 }}
           className={`mb-5 flex h-10 shrink-0 items-center rounded-xl border border-white/10 bg-white/[0.035] text-xs font-medium text-white/55 transition-colors duration-150 hover:border-[#FFB800]/30 hover:text-[#FFB800] ${
             collapsed
               ? "justify-center"
@@ -307,13 +300,12 @@ export default function Sidebar({
         </Motion.button>
       )}
 
-      {/* NAVIGATION MENU */}
+      {/* NAVIGATION */}
 
       <nav
         id={menuId}
         aria-label="Main navigation"
       >
-
         <LayoutGroup id={menuId}>
 
           <div className="space-y-1.5">
@@ -330,13 +322,11 @@ export default function Sidebar({
           </div>
 
         </LayoutGroup>
-
       </nav>
 
       {/* OWNER PROFILE */}
 
       <div className="mt-auto pt-8">
-
         <div className="border-t border-white/10 pt-5">
 
           <Motion.div
@@ -345,9 +335,7 @@ export default function Sidebar({
                 ? undefined
                 : { y: -2 }
             }
-            transition={{
-              duration: 0.18,
-            }}
+            transition={{ duration: 0.18 }}
             title={
               collapsed
                 ? `${ownerName} — ${schoolName}`
@@ -361,9 +349,7 @@ export default function Sidebar({
           >
 
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#FFB800]/15 bg-[#FFB800]/10 font-heading text-sm font-bold text-[#FFB800]">
-
               {getInitials(ownerName)}
-
             </div>
 
             {!collapsed && (
@@ -374,9 +360,7 @@ export default function Sidebar({
                     : { opacity: 0 }
                 }
                 animate={{ opacity: 1 }}
-                transition={{
-                  duration: 0.18,
-                }}
+                transition={{ duration: 0.18 }}
                 className="min-w-0 flex-1"
               >
 
@@ -384,18 +368,14 @@ export default function Sidebar({
                   title={ownerName}
                   className="truncate text-sm font-semibold text-white"
                 >
-
                   {ownerName}
-
                 </p>
 
                 <p
                   title={schoolName}
                   className="mt-1 truncate text-[11px] text-white/45"
                 >
-
                   {schoolName}
-
                 </p>
 
               </Motion.div>
@@ -408,11 +388,7 @@ export default function Sidebar({
           <Link
             to="/logout"
             onClick={onNavigate}
-            title={
-              collapsed
-                ? "Sign out"
-                : undefined
-            }
+            title={collapsed ? "Sign out" : undefined}
             aria-label="Sign out"
             className={`mt-3 flex h-12 items-center rounded-xl text-sm font-medium text-white/55 transition-colors duration-150 hover:bg-[#E5484D]/10 hover:text-[#E5484D] ${
               collapsed
@@ -436,7 +412,6 @@ export default function Sidebar({
           </Link>
 
         </div>
-
       </div>
 
     </aside>

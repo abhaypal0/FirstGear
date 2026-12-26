@@ -36,9 +36,7 @@ const SIDEBAR_STORAGE_KEY =
 function getSavedSidebarState() {
   try {
     return (
-      localStorage.getItem(
-        SIDEBAR_STORAGE_KEY
-      ) === "true"
+      localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true"
     );
   } catch {
     return false;
@@ -51,6 +49,8 @@ function getSavedSidebarState() {
 
 const pageLabels = {
   "/dashboard": "Dashboard",
+  "/courses": "Courses",
+  "/enquiries": "Enquiries & Admissions",
   "/timetable": "Timetable",
   "/learners": "Learners",
   "/licence": "Licence Tracker",
@@ -63,15 +63,12 @@ const pageLabels = {
 // =====================================
 
 function getFormattedDate() {
-  return new Intl.DateTimeFormat(
-    "en-IN",
-    {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      timeZone: "Asia/Kolkata",
-    }
-  ).format(new Date());
+  return new Intl.DateTimeFormat("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date());
 }
 
 // =====================================
@@ -87,27 +84,22 @@ export default function AppLayout() {
 
   const drawerRef = useRef(null);
 
-  const [drawerOpen, setDrawerOpen] =
-    useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const [collapsed, setCollapsed] =
-    useState(getSavedSidebarState);
+  const [collapsed, setCollapsed] = useState(
+    getSavedSidebarState
+  );
 
   const pageTitle =
-    pageLabels[location.pathname] ||
-    "Workspace";
+    pageLabels[location.pathname] || "Workspace";
 
   // =====================================
-  // TOGGLE DESKTOP SIDEBAR
+  // DESKTOP SIDEBAR
   // =====================================
 
   function toggleSidebar() {
-    setCollapsed(
-      (previous) => !previous
-    );
+    setCollapsed((previous) => !previous);
   }
-
-  // Save the sidebar preference.
 
   useEffect(() => {
     try {
@@ -116,8 +108,7 @@ export default function AppLayout() {
         String(collapsed)
       );
     } catch {
-      // Sidebar continues working
-      // if browser storage is unavailable.
+      // Sidebar remains functional without browser storage.
     }
   }, [collapsed]);
 
@@ -130,7 +121,6 @@ export default function AppLayout() {
 
     if (dialog && !dialog.open) {
       dialog.showModal();
-
       setDrawerOpen(true);
     }
   }
@@ -145,13 +135,9 @@ export default function AppLayout() {
     setDrawerOpen(false);
   }, []);
 
-  // Close mobile drawer after navigation.
-
   useEffect(() => {
     closeDrawer();
   }, [location.pathname, closeDrawer]);
-
-  // Close mobile drawer on desktop resize.
 
   useEffect(() => {
     const mediaQuery = window.matchMedia(
@@ -193,12 +179,10 @@ export default function AppLayout() {
       {/* DESKTOP SIDEBAR */}
 
       <div className="sticky top-0 hidden h-dvh min-w-0 lg:block">
-
         <Sidebar
           collapsed={collapsed}
           onToggleCollapse={toggleSidebar}
         />
-
       </div>
 
       {/* MAIN WORKSPACE */}
@@ -226,14 +210,10 @@ export default function AppLayout() {
                     ? undefined
                     : { scale: 0.93 }
                 }
-                transition={{
-                  duration: 0.15,
-                }}
+                transition={{ duration: 0.15 }}
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#E5E7EB] bg-white text-[#16181D] transition-colors hover:bg-[#F3F4F6]"
               >
-
                 <Menu size={21} />
-
               </Motion.button>
 
               <FirstGearLogo
@@ -251,9 +231,7 @@ export default function AppLayout() {
             >
 
               <span className="text-sm font-medium text-[#8B9099]">
-
                 Workspace
-
               </span>
 
               <ChevronRight
@@ -266,24 +244,14 @@ export default function AppLayout() {
                 initial={
                   reduceMotion
                     ? false
-                    : {
-                        opacity: 0,
-                        x: -4,
-                      }
+                    : { opacity: 0, x: -4 }
                 }
-                animate={{
-                  opacity: 1,
-                  x: 0,
-                }}
-                transition={{
-                  duration: 0.18,
-                }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.18 }}
                 aria-current="page"
                 className="text-sm font-semibold text-[#16181D]"
               >
-
                 {pageTitle}
-
               </Motion.span>
 
             </nav>
@@ -298,9 +266,7 @@ export default function AppLayout() {
               />
 
               <span className="text-xs font-medium text-[#525866]">
-
                 {getFormattedDate()}
-
               </span>
 
             </div>
@@ -326,24 +292,16 @@ export default function AppLayout() {
             initial={
               reduceMotion
                 ? false
-                : {
-                    opacity: 0,
-                    y: 8,
-                  }
+                : { opacity: 0, y: 8 }
             }
-            animate={{
-              opacity: 1,
-              y: 0,
-            }}
+            animate={{ opacity: 1, y: 0 }}
             transition={{
-              duration: 0.22,
+              duration: reduceMotion ? 0 : 0.22,
               ease: [0.22, 1, 0.36, 1],
             }}
             className="min-w-0"
           >
-
             {outlet}
-
           </Motion.div>
 
         </main>
@@ -358,10 +316,7 @@ export default function AppLayout() {
         aria-label="Navigation menu"
         onClose={() => setDrawerOpen(false)}
         onClick={(event) => {
-          if (
-            event.target ===
-            event.currentTarget
-          ) {
+          if (event.target === event.currentTarget) {
             closeDrawer();
           }
         }}
@@ -371,21 +326,11 @@ export default function AppLayout() {
         <Motion.div
           initial={false}
           animate={{
-            x:
-              drawerOpen || reduceMotion
-                ? 0
-                : -35,
-
-            opacity:
-              drawerOpen || reduceMotion
-                ? 1
-                : 0,
+            x: drawerOpen || reduceMotion ? 0 : -35,
+            opacity: drawerOpen || reduceMotion ? 1 : 0,
           }}
           transition={{
-            duration: reduceMotion
-              ? 0
-              : 0.24,
-
+            duration: reduceMotion ? 0 : 0.24,
             ease: [0.22, 1, 0.36, 1],
           }}
           className="flex h-full min-h-0 flex-col"
@@ -395,9 +340,7 @@ export default function AppLayout() {
 
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5 py-5">
 
-            <FirstGearLogo
-              size={40}
-            />
+            <FirstGearLogo size={40} />
 
             <Motion.button
               type="button"
@@ -408,14 +351,10 @@ export default function AppLayout() {
                   ? undefined
                   : { scale: 0.92 }
               }
-              transition={{
-                duration: 0.15,
-              }}
+              transition={{ duration: 0.15 }}
               className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-white/60 hover:bg-white/10 hover:text-white"
             >
-
               <X size={19} />
-
             </Motion.button>
 
           </div>
