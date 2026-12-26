@@ -10,6 +10,8 @@ import router from "./routes/auth.routes.js";
 import enrollmentRoutes from "./routes/enrollment.routes.js";
 import instructorRoutes from "./routes/instructor.routes.js";
 import vehicleRoutes from "./routes/vehicle.routes.js";
+import lessonRoutes from "./routes/lesson.routes.js";
+import slotRoutes from "./routes/slot.routes.js";
 
 const app = express();
 
@@ -39,6 +41,8 @@ app.use("/api/auth",router)
 app.use("/api/enrollments", enrollmentRoutes);
 app.use("/api/instructors", instructorRoutes);
 app.use("/api/vehicles", vehicleRoutes);
+app.use("/api/lessons", lessonRoutes);
+app.use("/api/slots", slotRoutes);
 
 // Error middlewares (always at the end)
 app.use(notFound);
