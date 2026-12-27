@@ -1,9 +1,16 @@
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "/api"
+  import.meta.env.VITE_API_BASE_URL?.trim() || "/api"
 ).replace(/\/+$/, "");
 
 export const GOOGLE_AUTH_ENABLED =
   import.meta.env.VITE_GOOGLE_AUTH_ENABLED === "true";
+
+export function getGoogleAuthUrl() {
+  return new URL(
+    `${API_BASE_URL}/auth/google`,
+    window.location.origin
+  ).href;
+}
 
 export function startGoogleAuth() {
   if (!GOOGLE_AUTH_ENABLED) {
@@ -12,7 +19,5 @@ export function startGoogleAuth() {
     );
   }
 
-  window.location.assign(
-    `${API_BASE_URL}/auth/google`
-  );
+  window.location.assign(getGoogleAuthUrl());
 }
