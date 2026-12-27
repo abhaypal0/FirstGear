@@ -1,3 +1,7 @@
+
+import TrafficChallans from "./features/dashboard/pages/TrafficChallans.jsx";
+
+import TrainingManagement from "./features/dashboard/pages/TrainingManagement.jsx";
 import {
   useEffect,
   useRef,
@@ -512,6 +516,15 @@ export default function App() {
               element={<Payments />}
             />
           </Route>
+          <Route
+  path="/challans"
+  element={<TrafficChallans />}
+/>
+
+<Route
+  path="/training"
+  element={<TrainingManagement />}
+/>
         </Route>
 
         {/* LEARNER PORTAL */}

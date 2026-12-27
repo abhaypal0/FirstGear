@@ -21,6 +21,8 @@ import {
   UsersRound,
   UserRoundCog,
   Wallet,
+  ReceiptText,
+  Monitor,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -80,11 +82,25 @@ const navigation = [
     icon: CarFront,
   },
   {
+    label: "Traffic Challans",
+    to: "/challans",
+    icon: ReceiptText,
+  },
+  {
+    label: "Training",
+    to: "/training",
+    icon: Monitor,
+  },
+  {
     label: "Payments",
     to: "/payments",
     icon: Wallet,
   },
 ];
+
+// =====================================
+// PROFILE INITIALS
+// =====================================
 
 function getInitials(name) {
   return name
@@ -125,7 +141,6 @@ function NavigationItem({
       }
       transition={{ duration: 0.15 }}
     >
-
       <NavLink
         to={item.to}
         end
@@ -144,9 +159,9 @@ function NavigationItem({
           }`
         }
       >
-
         {({ isActive }) => (
           <>
+            {/* ANIMATED ACTIVE BACKGROUND */}
 
             {isActive && (
               reduceMotion ? (
@@ -163,9 +178,13 @@ function NavigationItem({
               )
             )}
 
+            {/* ACTIVE AMBER INDICATOR */}
+
             {isActive && (
               <span className="absolute bottom-3 left-0 top-3 w-[3px] rounded-r-full bg-[#FFB800]" />
             )}
+
+            {/* MENU ICON */}
 
             <Icon
               size={20}
@@ -173,6 +192,8 @@ function NavigationItem({
               className="shrink-0"
               aria-hidden="true"
             />
+
+            {/* MENU LABEL */}
 
             {!collapsed && (
               <Motion.span
@@ -189,15 +210,14 @@ function NavigationItem({
               </Motion.span>
             )}
 
+            {/* ACTIVE STATUS DOT */}
+
             {isActive && !collapsed && (
               <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[#FFB800]" />
             )}
-
           </>
         )}
-
       </NavLink>
-
     </Motion.div>
   );
 }
@@ -222,16 +242,20 @@ export default function Sidebar({
     owner?.name || "School Owner";
 
   const schoolName =
-    owner?.schoolName || "FirstGear Driving School";
+    owner?.schoolName ||
+    "FirstGear Driving School";
 
   const toggleLabel = collapsed
     ? "Expand sidebar"
     : "Collapse sidebar";
 
   return (
-    <aside className={`relative flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto bg-[#16181D] py-6 text-white ${
-      collapsed ? "px-3" : "px-4"
-    }`}>
+    <aside
+      className={`relative flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto bg-[#16181D] py-6 text-white ${
+        collapsed ? "px-3" : "px-4"
+      }`}
+    >
+      {/* SUBTLE AMBER GLOW */}
 
       <div
         aria-hidden="true"
@@ -241,22 +265,22 @@ export default function Sidebar({
       {/* LOGO */}
 
       {showLogo && (
-        <div className={`relative mb-8 flex h-14 shrink-0 items-center ${
-          collapsed
-            ? "justify-center"
-            : "px-2"
-        }`}>
-
+        <div
+          className={`relative mb-8 flex h-14 shrink-0 items-center ${
+            collapsed
+              ? "justify-center"
+              : "px-2"
+          }`}
+        >
           <FirstGearLogo
             size={collapsed ? 42 : 44}
             compact={collapsed}
             showTagline={!collapsed}
           />
-
         </div>
       )}
 
-      {/* COLLAPSE BUTTON */}
+      {/* COLLAPSE AND EXPAND BUTTON */}
 
       {onToggleCollapse && (
         <Motion.button
@@ -278,7 +302,6 @@ export default function Sidebar({
               : "gap-3 px-3"
           }`}
         >
-
           {collapsed ? (
             <PanelLeftOpen
               size={19}
@@ -296,7 +319,6 @@ export default function Sidebar({
               Collapse sidebar
             </span>
           )}
-
         </Motion.button>
       )}
 
@@ -306,11 +328,8 @@ export default function Sidebar({
         id={menuId}
         aria-label="Main navigation"
       >
-
         <LayoutGroup id={menuId}>
-
           <div className="space-y-1.5">
-
             {navigation.map((item) => (
               <NavigationItem
                 key={item.to}
@@ -319,17 +338,13 @@ export default function Sidebar({
                 onNavigate={onNavigate}
               />
             ))}
-
           </div>
-
         </LayoutGroup>
-
       </nav>
 
       {/* OWNER PROFILE */}
 
       <div className="mt-auto pt-8">
-
         <div className="border-t border-white/10 pt-5">
 
           <Motion.div
@@ -350,10 +365,13 @@ export default function Sidebar({
                 : "gap-3 border border-white/10 bg-white/[0.035] p-3"
             }`}
           >
+            {/* PROFILE AVATAR */}
 
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#FFB800]/15 bg-[#FFB800]/10 font-heading text-sm font-bold text-[#FFB800]">
               {getInitials(ownerName)}
             </div>
+
+            {/* PROFILE INFORMATION */}
 
             {!collapsed && (
               <Motion.div
@@ -366,7 +384,6 @@ export default function Sidebar({
                 transition={{ duration: 0.18 }}
                 className="min-w-0 flex-1"
               >
-
                 <p
                   title={ownerName}
                   className="truncate text-sm font-semibold text-white"
@@ -380,13 +397,11 @@ export default function Sidebar({
                 >
                   {schoolName}
                 </p>
-
               </Motion.div>
             )}
-
           </Motion.div>
 
-          {/* LOGOUT */}
+          {/* LOGOUT BUTTON */}
 
           <Link
             to="/logout"
@@ -399,7 +414,6 @@ export default function Sidebar({
                 : "gap-3 px-3.5"
             }`}
           >
-
             <LogOut
               size={19}
               strokeWidth={1.8}
@@ -411,13 +425,9 @@ export default function Sidebar({
                 Sign out
               </span>
             )}
-
           </Link>
-
         </div>
-
       </div>
-
     </aside>
   );
 }
