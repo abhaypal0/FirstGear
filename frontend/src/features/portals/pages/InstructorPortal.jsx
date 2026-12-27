@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock3,
   LayoutDashboard,
+  Monitor,
   UserRound,
 } from "lucide-react";
 
@@ -46,6 +47,12 @@ import {
   secondaryButton,
 } from "../components/PortalUI.jsx";
 
+import InstructorTraining from "../components/InstructorTraining.jsx";
+
+// ========================================
+// NAVIGATION
+// ========================================
+
 const tabs = [
   {
     id: "overview",
@@ -56,6 +63,11 @@ const tabs = [
     id: "lessons",
     label: "Assigned lessons",
     icon: CalendarDays,
+  },
+  {
+    id: "training",
+    label: "Training sessions",
+    icon: Monitor,
   },
   {
     id: "leave",
@@ -70,7 +82,7 @@ const tabs = [
 ];
 
 // ========================================
-// ASSIGNED LESSON ACTIONS
+// PRACTICAL LESSON ACTIONS
 // ========================================
 
 function AssignedLesson({
@@ -79,10 +91,13 @@ function AssignedLesson({
   onSuccess,
 }) {
   const [action, setAction] = useState("");
+
   const [remarks, setRemarks] = useState(
     lesson.instructorRemarks || ""
   );
+
   const [busy, setBusy] = useState(false);
+
   const [error, setError] = useState("");
 
   const start = new Date(
@@ -183,12 +198,15 @@ function AssignedLesson({
           break;
 
         default:
-          throw new Error("Invalid lesson action.");
+          throw new Error(
+            "Invalid lesson action."
+          );
       }
 
       setAction("");
 
       onSuccess("Lesson updated successfully.");
+
     } catch (err) {
       setError(
         err.message || "Unable to update lesson."
@@ -200,8 +218,11 @@ function AssignedLesson({
 
   return (
     <div className="space-y-4 rounded-xl border border-[#E5E7EB] p-4">
+
       <div className="flex items-start justify-between gap-3">
+
         <div>
+
           <h3 className="font-semibold">
             {lesson.learner?.name || "Learner"}
           </h3>
@@ -209,13 +230,17 @@ function AssignedLesson({
           <p className="mt-1 text-xs text-[#6B7280]">
             {dateTimeIST(lesson.startTime)}
           </p>
+
         </div>
 
         <PortalBadge status={lesson.status} />
+
       </div>
 
       <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#F8F9FB] p-3 text-sm">
+
         <div>
+
           <p className="text-xs text-[#6B7280]">
             Duration
           </p>
@@ -223,9 +248,11 @@ function AssignedLesson({
           <p className="mt-1 font-semibold">
             {lesson.durationMins} minutes
           </p>
+
         </div>
 
         <div>
+
           <p className="text-xs text-[#6B7280]">
             Vehicle
           </p>
@@ -234,7 +261,9 @@ function AssignedLesson({
             {lesson.vehicle?.registrationNumber ||
               "Unavailable"}
           </p>
+
         </div>
+
       </div>
 
       {disrupted && (
@@ -249,6 +278,7 @@ function AssignedLesson({
 
       {actions.length > 0 && (
         <div className="flex flex-wrap gap-2">
+
           {actions.map((item) => (
             <button
               key={item.id}
@@ -267,6 +297,7 @@ function AssignedLesson({
               {item.label}
             </button>
           ))}
+
         </div>
       )}
 
@@ -275,14 +306,17 @@ function AssignedLesson({
           onSubmit={handleAction}
           className="space-y-3 border-t border-[#E5E7EB] pt-4"
         >
+
           <fieldset
             disabled={busy}
             className="space-y-3"
           >
+
             {["complete", "remarks"].includes(
               action
             ) && (
               <PortalField label="Instructor remarks">
+
                 <textarea
                   rows={3}
                   value={remarks}
@@ -293,6 +327,7 @@ function AssignedLesson({
                   }
                   placeholder="Describe the learner's performance"
                 />
+
               </PortalField>
             )}
 
@@ -302,14 +337,14 @@ function AssignedLesson({
 
             {action === "complete" && (
               <p className="text-xs text-[#6B7280]">
-                Completing the lesson consumes the reserved
-                lesson credit.
+                Completing the lesson consumes the reserved lesson credit.
               </p>
             )}
 
             <PortalMessage message={error} />
 
             <div className="flex flex-wrap gap-2">
+
               <button
                 type="submit"
                 disabled={
@@ -330,16 +365,20 @@ function AssignedLesson({
               >
                 Cancel
               </button>
+
             </div>
+
           </fieldset>
+
         </form>
       )}
+
     </div>
   );
 }
 
 // ========================================
-// LEAVE APPLICATION
+// LEAVE MANAGEMENT
 // ========================================
 
 function LeaveManagement({
@@ -354,6 +393,7 @@ function LeaveManagement({
   });
 
   const [busy, setBusy] = useState(false);
+
   const [error, setError] = useState("");
 
   function handleChange(event) {
@@ -393,6 +433,7 @@ function LeaveManagement({
       onSuccess(
         "Leave application submitted for approval."
       );
+
     } catch (err) {
       setError(
         err.message || "Leave application failed."
@@ -404,19 +445,24 @@ function LeaveManagement({
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
+
       <PortalCard
         title="Apply for leave"
         description="Send a leave request to school management."
       >
+
         {profile.status !== "active" ? (
           <PortalEmpty message="Your instructor profile must be active before applying for leave." />
         ) : (
           <form onSubmit={handleSubmit}>
+
             <fieldset
               disabled={busy}
               className="space-y-4"
             >
+
               <PortalField label="Leave type">
+
                 <select
                   name="type"
                   value={form.type}
@@ -428,9 +474,11 @@ function LeaveManagement({
                   <option value="emergency">Emergency</option>
                   <option value="other">Other</option>
                 </select>
+
               </PortalField>
 
               <PortalField label="Start date and time (IST)">
+
                 <input
                   required
                   name="startDate"
@@ -439,9 +487,11 @@ function LeaveManagement({
                   onChange={handleChange}
                   className={inputClass}
                 />
+
               </PortalField>
 
               <PortalField label="End date and time (IST)">
+
                 <input
                   required
                   name="endDate"
@@ -450,9 +500,11 @@ function LeaveManagement({
                   onChange={handleChange}
                   className={inputClass}
                 />
+
               </PortalField>
 
               <PortalField label="Reason">
+
                 <textarea
                   name="reason"
                   required
@@ -462,6 +514,7 @@ function LeaveManagement({
                   onChange={handleChange}
                   className={inputClass}
                 />
+
               </PortalField>
 
               <PortalMessage message={error} />
@@ -474,14 +527,19 @@ function LeaveManagement({
                   ? "Submitting..."
                   : "Submit leave request"}
               </button>
+
             </fieldset>
+
           </form>
         )}
+
       </PortalCard>
 
       <PortalCard title="My leave requests">
+
         {profile.leaves?.length ? (
           <div className="space-y-3">
+
             {[...profile.leaves]
               .reverse()
               .map((leave) => (
@@ -489,14 +547,15 @@ function LeaveManagement({
                   key={portalId(leave)}
                   className="rounded-xl border border-[#E5E7EB] p-4"
                 >
+
                   <div className="flex items-center justify-between gap-3">
+
                     <p className="text-sm font-semibold">
                       {statusLabel(leave.type)} leave
                     </p>
 
-                    <PortalBadge
-                      status={leave.status}
-                    />
+                    <PortalBadge status={leave.status} />
+
                   </div>
 
                   <p className="mt-3 text-xs text-[#6B7280]">
@@ -510,13 +569,17 @@ function LeaveManagement({
                       {leave.reason}
                     </p>
                   )}
+
                 </div>
               ))}
+
           </div>
         ) : (
           <PortalEmpty message="No leave requests submitted." />
         )}
+
       </PortalCard>
+
     </div>
   );
 }
@@ -527,68 +590,75 @@ function LeaveManagement({
 
 function InstructorProfile({ profile }) {
   const fields = [
-    [
-      "Full name",
-      profile.user?.name,
-    ],
-    [
-      "Employee ID",
-      profile.employeeId,
-    ],
-    [
-      "Email",
-      profile.user?.email,
-    ],
-    [
-      "Phone",
-      profile.user?.phone,
-    ],
-    [
-      "Shift",
-      statusLabel(profile.shift),
-    ],
+    ["Full name", profile.user?.name],
+
+    ["Employee ID", profile.employeeId],
+
+    ["Email", profile.user?.email],
+
+    ["Phone", profile.user?.phone],
+
+    ["Shift", statusLabel(profile.shift)],
+
     [
       "Working hours",
       profile.workingHours
         ? `${profile.workingHours.startTime} – ${profile.workingHours.endTime}`
         : "—",
     ],
+
     [
       "Vehicle types",
       profile.vehicleTypes
         ?.map(statusLabel)
         .join(", "),
     ],
+
+    [
+      "Simulator qualification",
+      profile.canTeachSimulator
+        ? "Qualified"
+        : "Not qualified",
+    ],
+
     [
       "Experience",
       profile.experienceYears != null
         ? `${profile.experienceYears} years`
         : "—",
     ],
+
     [
       "Weekly offs",
       profile.weeklyOffs
         ?.map(statusLabel)
         .join(", ") || "None recorded",
     ],
+
     [
       "Languages",
       profile.languages?.join(", "),
     ],
+
     [
       "Driving licence expiry",
-      dateIST(profile.drivingLicence?.expiryDate),
+      dateIST(
+        profile.drivingLicence?.expiryDate
+      ),
     ],
   ];
 
   return (
     <PortalCard title="Instructor profile">
+
       <div className="mb-5 flex items-center gap-4 rounded-xl bg-[#F8F9FB] p-5">
+
         <div className="grid h-14 w-14 place-items-center rounded-xl bg-[#16181D] text-white">
           <UserRound size={27} />
         </div>
 
         <div className="flex-1">
+
           <p className="font-heading font-bold">
             {profile.user?.name || "Instructor"}
           </p>
@@ -596,17 +666,21 @@ function InstructorProfile({ profile }) {
           <p className="mt-1 text-sm text-[#6B7280]">
             {profile.employeeId}
           </p>
+
         </div>
 
         <PortalBadge status={profile.status} />
+
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
+
         {fields.map(([label, value]) => (
           <div
             key={label}
             className="rounded-xl border border-[#E5E7EB] p-4"
           >
+
             <p className="text-xs text-[#6B7280]">
               {label}
             </p>
@@ -614,9 +688,12 @@ function InstructorProfile({ profile }) {
             <p className="mt-2 text-sm font-semibold">
               {value || "—"}
             </p>
+
           </div>
         ))}
+
       </div>
+
     </PortalCard>
   );
 }
@@ -629,8 +706,11 @@ export default function InstructorPortal() {
   const user = getAuthSession();
 
   const [tab, setTab] = useState("overview");
+
   const [filter, setFilter] = useState("today");
+
   const [notice, setNotice] = useState("");
+
   const [now, setNow] = useState(Date.now());
 
   const {
@@ -650,6 +730,7 @@ export default function InstructorPortal() {
   }, []);
 
   const profile = data?.profile;
+
   const lessons = data?.lessons || [];
 
   const todayLessons = lessons.filter(
@@ -700,7 +781,11 @@ export default function InstructorPortal() {
       onRefresh={refresh}
       loading={loading}
     >
-      <PortalMessage message={notice} success />
+
+      <PortalMessage
+        message={notice}
+        success
+      />
 
       <PortalMessage message={error} />
 
@@ -710,9 +795,14 @@ export default function InstructorPortal() {
         <PortalLoading />
       ) : (
         <>
+
+          {/* OVERVIEW */}
+
           {tab === "overview" && (
             <>
+
               <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+
                 <PortalStat
                   label="Today's lessons"
                   value={
@@ -726,7 +816,9 @@ export default function InstructorPortal() {
                 <PortalStat
                   label="Scheduled"
                   value={
-                    data?.lessons ? scheduled : null
+                    data?.lessons
+                      ? scheduled
+                      : null
                   }
                   icon={Clock3}
                 />
@@ -734,7 +826,9 @@ export default function InstructorPortal() {
                 <PortalStat
                   label="In progress"
                   value={
-                    data?.lessons ? inProgress : null
+                    data?.lessons
+                      ? inProgress
+                      : null
                   }
                   icon={LayoutDashboard}
                 />
@@ -742,37 +836,79 @@ export default function InstructorPortal() {
                 <PortalStat
                   label="Completed"
                   value={
-                    data?.lessons ? completed : null
+                    data?.lessons
+                      ? completed
+                      : null
                   }
                   icon={CheckCircle2}
                 />
+
               </div>
 
               {profile && (
                 <PortalCard title="Your working schedule">
+
                   <div className="flex flex-wrap items-center justify-between gap-4">
+
                     <div>
+
                       <p className="text-sm text-[#6B7280]">
                         {statusLabel(profile.shift)}
                       </p>
 
                       <p className="mt-2 font-heading text-xl font-bold">
-                        {profile.workingHours?.startTime ||
-                          "—"}
+                        {profile.workingHours?.startTime || "—"}
                         {" – "}
-                        {profile.workingHours?.endTime ||
-                          "—"}
+                        {profile.workingHours?.endTime || "—"}
                       </p>
+
                     </div>
 
-                    <PortalBadge
-                      status={profile.status}
-                    />
+                    <PortalBadge status={profile.status} />
+
                   </div>
+
                 </PortalCard>
               )}
+
+              {/* TRAINING QUICK ACCESS */}
+
+              <button
+                type="button"
+                onClick={() => setTab("training")}
+                className="flex w-full items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-5 text-left transition hover:border-[#FFB800] hover:shadow-sm"
+              >
+
+                <div className="flex items-center gap-4">
+
+                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#16181D] text-[#FFB800]">
+                    <Monitor size={24} />
+                  </div>
+
+                  <div>
+
+                    <h3 className="font-heading font-bold">
+                      Simulator & Theory Training
+                    </h3>
+
+                    <p className="mt-1 text-xs text-gray-500">
+                      View assigned sessions and record assessments.
+                    </p>
+
+                  </div>
+
+                </div>
+
+                <span className="text-sm font-semibold text-[#16181D]">
+                  View →
+                </span>
+
+              </button>
+
             </>
           )}
+
+          {/* PRACTICAL LESSONS */}
 
           {["overview", "lessons"].includes(tab) && (
             <PortalCard
@@ -782,6 +918,7 @@ export default function InstructorPortal() {
                   : "My assigned lessons"
               }
             >
+
               {tab === "lessons" && (
                 <select
                   aria-label="Filter assigned lessons"
@@ -791,13 +928,19 @@ export default function InstructorPortal() {
                   }
                   className={`${inputClass} mb-5 max-w-xs`}
                 >
-                  <option value="today">Today</option>
+
+                  <option value="today">
+                    Today
+                  </option>
+
                   <option value="upcoming">
                     Upcoming lessons
                   </option>
+
                   <option value="all">
                     All assigned lessons
                   </option>
+
                 </select>
               )}
 
@@ -805,6 +948,7 @@ export default function InstructorPortal() {
                 <PortalEmpty message="Assigned lessons could not be loaded." />
               ) : visibleLessons.length ? (
                 <div className="grid gap-4 md:grid-cols-2">
+
                   {visibleLessons.map((lesson) => (
                     <AssignedLesson
                       key={portalId(lesson)}
@@ -813,12 +957,25 @@ export default function InstructorPortal() {
                       onSuccess={handleSuccess}
                     />
                   ))}
+
                 </div>
               ) : (
                 <PortalEmpty message="No assigned lessons for this period." />
               )}
+
             </PortalCard>
           )}
+
+          {/* SIMULATOR AND THEORY TRAINING */}
+
+          {tab === "training" && (
+            <InstructorTraining
+              lessons={lessons}
+              onRefresh={refresh}
+            />
+          )}
+
+          {/* LEAVE MANAGEMENT */}
 
           {tab === "leave" && (
             profile ? (
@@ -831,6 +988,8 @@ export default function InstructorPortal() {
             )
           )}
 
+          {/* INSTRUCTOR PROFILE */}
+
           {tab === "profile" && (
             profile ? (
               <InstructorProfile profile={profile} />
@@ -838,8 +997,10 @@ export default function InstructorPortal() {
               <PortalEmpty message="Instructor profile unavailable." />
             )
           )}
+
         </>
       )}
+
     </PortalShell>
   );
 }
