@@ -6,11 +6,11 @@ import {
 import {
   BookOpen,
   CalendarDays,
-  Clock3,
   CreditCard,
   Gauge,
   IdCard,
   LayoutDashboard,
+  Monitor,
 } from "lucide-react";
 
 import {
@@ -54,6 +54,12 @@ import {
   secondaryButton,
 } from "../components/PortalUI.jsx";
 
+import LearnerTraining from "../components/LearnerTraining.jsx";
+
+// ========================================
+// NAVIGATION TABS
+// ========================================
+
 const tabs = [
   {
     id: "overview",
@@ -64,6 +70,11 @@ const tabs = [
     id: "lessons",
     label: "My lessons",
     icon: CalendarDays,
+  },
+  {
+    id: "training",
+    label: "My training",
+    icon: Monitor,
   },
   {
     id: "progress",
@@ -83,7 +94,7 @@ const tabs = [
 ];
 
 // ========================================
-// BOOKING FORM
+// PRACTICAL LESSON BOOKING FORM
 // ========================================
 
 function BookingPanel({
@@ -93,8 +104,7 @@ function BookingPanel({
   const [date, setDate] = useState(todayIST());
   const [gender, setGender] = useState("any");
   const [slots, setSlots] = useState([]);
-  const [selectedTime, setSelectedTime] =
-    useState("");
+  const [selectedTime, setSelectedTime] = useState("");
   const [searched, setSearched] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -126,7 +136,9 @@ function BookingPanel({
       setSlots(result);
       setSearched(true);
     } catch (err) {
-      setError(err.message || "Unable to load slots.");
+      setError(
+        err.message || "Unable to load slots."
+      );
     } finally {
       setBusy("");
     }
@@ -156,7 +168,8 @@ function BookingPanel({
       resetSlots();
 
       setError(
-        err.message || "That slot could not be booked."
+        err.message ||
+          "That slot could not be booked."
       );
     } finally {
       setBusy("");
@@ -176,7 +189,9 @@ function BookingPanel({
             disabled={Boolean(busy)}
             className="space-y-4"
           >
+
             <div className="grid gap-4 sm:grid-cols-2">
+
               <PortalField label="Preferred date">
                 <input
                   type="date"
@@ -217,6 +232,7 @@ function BookingPanel({
                   </option>
                 </select>
               </PortalField>
+
             </div>
 
             <button
@@ -236,6 +252,7 @@ function BookingPanel({
 
             {slots.length > 0 && (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+
                 {slots.map((slot) => (
                   <button
                     type="button"
@@ -259,8 +276,10 @@ function BookingPanel({
                     <p className="mt-1 text-[#6B7280]">
                       {slot.durationMins} min
                     </p>
+
                   </button>
                 ))}
+
               </div>
             )}
 
@@ -276,6 +295,7 @@ function BookingPanel({
                   : "Confirm lesson booking"}
               </button>
             )}
+
           </fieldset>
         </form>
       )}
@@ -287,10 +307,17 @@ function BookingPanel({
 // LEARNER LESSON CARD
 // ========================================
 
-function MyLessonCard({ lesson, onSuccess }) {
-  const [cancelling, setCancelling] = useState(false);
+function MyLessonCard({
+  lesson,
+  onSuccess,
+}) {
+  const [cancelling, setCancelling] =
+    useState(false);
+
   const [reason, setReason] = useState("");
+
   const [busy, setBusy] = useState(false);
+
   const [error, setError] = useState("");
 
   const future =
@@ -301,8 +328,10 @@ function MyLessonCard({ lesson, onSuccess }) {
     future &&
     lesson.status === "scheduled" &&
     !lesson.currentDisruption &&
-    (!lesson.disruptionStatus ||
-      lesson.disruptionStatus === "none");
+    (
+      !lesson.disruptionStatus ||
+      lesson.disruptionStatus === "none"
+    );
 
   async function handleCancel(event) {
     event.preventDefault();
@@ -319,9 +348,12 @@ function MyLessonCard({ lesson, onSuccess }) {
       );
 
       setCancelling(false);
+
       onSuccess("Lesson cancelled successfully.");
     } catch (err) {
-      setError(err.message || "Cancellation failed.");
+      setError(
+        err.message || "Cancellation failed."
+      );
     } finally {
       setBusy(false);
     }
@@ -329,22 +361,27 @@ function MyLessonCard({ lesson, onSuccess }) {
 
   return (
     <div className="rounded-xl border border-[#E5E7EB] p-4">
+
       <div className="flex flex-wrap items-center justify-between gap-3">
+
         <div>
           <p className="text-sm font-bold">
             {dateTimeIST(lesson.startTime)}
           </p>
 
           <p className="mt-1 text-xs text-[#6B7280]">
-            {lesson.durationMins} minutes ·{" "}
+            {lesson.durationMins} minutes
+            {" · "}
             {statusLabel(lesson.vehicleType)}
           </p>
         </div>
 
         <PortalBadge status={lesson.status} />
+
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+
         <div>
           <p className="text-xs text-[#6B7280]">
             Instructor
@@ -367,6 +404,7 @@ function MyLessonCard({ lesson, onSuccess }) {
               "Not available"}
           </p>
         </div>
+
       </div>
 
       {lesson.instructorRemarks && (
@@ -390,6 +428,7 @@ function MyLessonCard({ lesson, onSuccess }) {
           onSubmit={handleCancel}
           className="mt-4 space-y-3 border-t border-[#E5E7EB] pt-4"
         >
+
           <PortalMessage message="Cancelling less than 3 hours before the scheduled start forfeits the reserved lesson credit." />
 
           <PortalField label="Cancellation reason">
@@ -408,6 +447,7 @@ function MyLessonCard({ lesson, onSuccess }) {
           <PortalMessage message={error} />
 
           <div className="flex flex-wrap gap-2">
+
             <button
               type="submit"
               disabled={busy || !reason.trim()}
@@ -426,9 +466,11 @@ function MyLessonCard({ lesson, onSuccess }) {
             >
               Keep lesson
             </button>
+
           </div>
         </form>
       )}
+
     </div>
   );
 }
@@ -447,7 +489,9 @@ function ProgressPanel({ progress }) {
         <PortalEmpty message="Progress data is unavailable." />
       ) : (
         <div className="space-y-5">
+
           <div className="grid gap-4 sm:grid-cols-2">
+
             <div className="rounded-xl bg-[#F8F9FB] p-4">
               <p className="text-xs text-[#6B7280]">
                 Latest assessment score
@@ -471,6 +515,7 @@ function ProgressPanel({ progress }) {
                 )}
               </p>
             </div>
+
           </div>
 
           {!progress.skillSummary?.length ? (
@@ -478,6 +523,7 @@ function ProgressPanel({ progress }) {
           ) : (
             progress.skillSummary.map((skill) => (
               <div key={skill.skill}>
+
                 <div className="mb-2 flex justify-between gap-3 text-sm">
                   <span className="font-medium">
                     {statusLabel(skill.skill)}
@@ -489,16 +535,16 @@ function ProgressPanel({ progress }) {
                 </div>
 
                 <PortalProgress
-                  value={
-                    (skill.latestRating / 5) * 100
-                  }
+                  value={(skill.latestRating / 5) * 100}
                 />
+
               </div>
             ))
           )}
 
           {progress.latestFeedback && (
             <div className="rounded-xl border border-[#E5E7EB] p-4">
+
               <h3 className="font-semibold">
                 Latest instructor feedback
               </h3>
@@ -514,6 +560,7 @@ function ProgressPanel({ progress }) {
                   {progress.latestFeedback.nextLessonFocus}
                 </p>
               )}
+
             </div>
           )}
 
@@ -521,8 +568,181 @@ function ProgressPanel({ progress }) {
             Training readiness is an internal assessment,
             not official RTO approval.
           </p>
+
         </div>
       )}
+    </PortalCard>
+  );
+}
+
+// ========================================
+// PAYMENT HISTORY PANEL
+// ========================================
+
+function PaymentPanel({ payments }) {
+  return (
+    <PortalCard title="Payment history">
+
+      {!payments ? (
+        <PortalEmpty message="Payment history unavailable." />
+      ) : (
+        <div className="space-y-4">
+
+          <div className="grid gap-3 sm:grid-cols-3">
+
+            {[
+              [
+                "Total fee",
+                payments.summary?.totalFeePaise,
+              ],
+              [
+                "Paid",
+                payments.summary?.paidAmountPaise,
+              ],
+              [
+                "Outstanding",
+                payments.summary?.dueAmountPaise,
+              ],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="rounded-xl bg-[#F8F9FB] p-4"
+              >
+                <p className="text-xs text-[#6B7280]">
+                  {label}
+                </p>
+
+                <p className="mt-2 font-heading text-xl font-bold">
+                  {money(value)}
+                </p>
+              </div>
+            ))}
+
+          </div>
+
+          {payments.payments?.length ? (
+            payments.payments.map((payment) => (
+              <div
+                key={portalId(payment)}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] p-4"
+              >
+
+                <div>
+                  <p className="text-sm font-semibold">
+                    {payment.receiptNumber}
+                  </p>
+
+                  <p className="mt-1 text-xs text-[#6B7280]">
+                    {statusLabel(payment.paymentMethod)}
+                    {" · "}
+                    {dateIST(payment.paidAt)}
+                  </p>
+                </div>
+
+                <p className="font-semibold">
+                  {money(payment.amountPaise)}
+                </p>
+
+                <PortalBadge status={payment.status} />
+
+              </div>
+            ))
+          ) : (
+            <PortalEmpty message="No payments have been recorded." />
+          )}
+
+        </div>
+      )}
+
+    </PortalCard>
+  );
+}
+
+// ========================================
+// LICENCE PANEL
+// ========================================
+
+function LicencePanel({
+  licence,
+  errors,
+}) {
+  const expiry = licence
+    ? getExpiry(licence)
+    : null;
+
+  return (
+    <PortalCard title="My licence status">
+
+      {!licence ? (
+        <PortalEmpty
+          message={
+            errors?.some(
+              (item) => item.key === "licence"
+            )
+              ? "Licence information unavailable."
+              : "No RTO record found for this enrollment."
+          }
+        />
+      ) : (
+        <div className="space-y-4">
+
+          {expiry &&
+            (expiry.warning || expiry.expired) && (
+              <PortalMessage
+                message={
+                  expiry.expired
+                    ? "Your recorded licence has expired."
+                    : `Your licence expires in ${expiry.days} days.`
+                }
+              />
+            )}
+
+          {[
+            [
+              "Learner licence",
+              licence.learnerLicence,
+            ],
+            [
+              "Driving licence",
+              licence.drivingLicence,
+            ],
+          ].map(([label, item]) => (
+            <div
+              key={label}
+              className="rounded-xl border border-[#E5E7EB] p-4"
+            >
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+
+                <p className="font-semibold">
+                  {label}
+                </p>
+
+                <PortalBadge
+                  status={item?.status}
+                />
+
+              </div>
+
+              <p className="mt-3 text-sm text-[#6B7280]">
+                Issue:{" "}
+                {dateIST(item?.issueDate)}
+                {" · "}
+                Expiry:{" "}
+                {dateIST(item?.expiryDate)}
+              </p>
+
+            </div>
+          ))}
+
+          <p className="text-sm text-[#6B7280]">
+            DL eligibility date:{" "}
+            {dateIST(licence.eligibilityDate)}
+          </p>
+
+        </div>
+      )}
+
     </PortalCard>
   );
 }
@@ -535,7 +755,10 @@ export default function LearnerPortal() {
   const user = getAuthSession();
 
   const [tab, setTab] = useState("overview");
-  const [selectedId, setSelectedId] = useState("");
+
+  const [selectedId, setSelectedId] =
+    useState("");
+
   const [notice, setNotice] = useState("");
 
   const {
@@ -545,7 +768,8 @@ export default function LearnerPortal() {
     refresh,
   } = useApiResource(getLearnerPortal);
 
-  const enrollments = data?.enrollments || [];
+  const enrollments =
+    data?.enrollments || [];
 
   const enrollment =
     enrollments.find(
@@ -557,6 +781,10 @@ export default function LearnerPortal() {
     enrollments[0];
 
   const enrollmentId = portalId(enrollment);
+
+  // ======================================
+  // ENROLLMENT DETAILS
+  // ======================================
 
   const detailLoader = useCallback(
     (signal) =>
@@ -590,6 +818,10 @@ export default function LearnerPortal() {
       )
     : 0;
 
+  // ======================================
+  // REFRESH DATA
+  // ======================================
+
   function refreshAll() {
     refresh();
     detailResource.refresh();
@@ -599,12 +831,6 @@ export default function LearnerPortal() {
     setNotice(message);
     refreshAll();
   }
-
-  const licence = details?.licence;
-
-  const expiry = licence
-    ? getExpiry(licence)
-    : null;
 
   return (
     <PortalShell
@@ -619,6 +845,7 @@ export default function LearnerPortal() {
       loading={loading || detailResource.loading}
       onRefresh={refreshAll}
     >
+
       <PortalMessage
         message={notice}
         success
@@ -632,6 +859,7 @@ export default function LearnerPortal() {
         <PortalLoading />
       ) : !enrollment ? (
         <PortalCard title="My enrollment">
+
           <PortalEmpty
             message={
               data?.enrollments === null
@@ -639,11 +867,17 @@ export default function LearnerPortal() {
                 : "No course enrollment found. Contact your driving school to complete admission."
             }
           />
+
         </PortalCard>
       ) : (
         <>
+
+          {/* COURSE SELECTION */}
+
           <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+
             <PortalField label="Your selected course">
+
               <select
                 className={inputClass}
                 value={enrollmentId}
@@ -656,21 +890,28 @@ export default function LearnerPortal() {
                     key={portalId(item)}
                     value={portalId(item)}
                   >
-                    {courseName(item)} ·{" "}
+                    {courseName(item)}
+                    {" · "}
                     {statusLabel(item.status)}
                   </option>
                 ))}
               </select>
+
             </PortalField>
+
           </div>
+
+          {/* OVERVIEW TAB */}
 
           {tab === "overview" && (
             <>
+
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+
                 <PortalStat
                   label="Lessons completed"
                   value={credits?.completed}
-                  icon={CheckCircleIcon}
+                  icon={Gauge}
                 />
 
                 <PortalStat
@@ -696,10 +937,13 @@ export default function LearnerPortal() {
                   )}
                   icon={CreditCard}
                 />
+
               </div>
 
               <PortalCard title={courseName(enrollment)}>
+
                 <div className="mb-3 flex items-center justify-between gap-3">
+
                   <p className="text-sm font-medium">
                     Lesson {credits?.completed ?? "—"} of{" "}
                     {credits?.total ?? "—"}
@@ -708,14 +952,15 @@ export default function LearnerPortal() {
                   <PortalBadge
                     status={enrollment.status}
                   />
+
                 </div>
 
                 <PortalProgress value={completion} />
 
                 <p className="mt-3 text-xs text-[#6B7280]">
-                  {completion}% of practical credits
-                  completed
+                  {completion}% of practical credits completed
                 </p>
+
               </PortalCard>
 
               <BookingPanel
@@ -723,11 +968,15 @@ export default function LearnerPortal() {
                 enrollment={enrollment}
                 onSuccess={handleSuccess}
               />
+
             </>
           )}
 
+          {/* PRACTICAL LESSONS TAB */}
+
           {tab === "lessons" && (
             <>
+
               <BookingPanel
                 key={enrollmentId}
                 enrollment={enrollment}
@@ -735,10 +984,12 @@ export default function LearnerPortal() {
               />
 
               <PortalCard title="My lesson schedule">
+
                 {data?.lessons === null ? (
                   <PortalEmpty message="Lesson schedule unavailable." />
                 ) : lessons.length ? (
                   <div className="grid gap-3 md:grid-cols-2">
+
                     {lessons.map((lesson) => (
                       <MyLessonCard
                         key={portalId(lesson)}
@@ -746,18 +997,36 @@ export default function LearnerPortal() {
                         onSuccess={handleSuccess}
                       />
                     ))}
+
                   </div>
                 ) : (
                   <PortalEmpty message="No lessons booked for this course." />
                 )}
+
               </PortalCard>
+
             </>
           )}
 
-          {["progress", "payments", "licence"].includes(
-            tab
-          ) && (
+          {/* SIMULATOR AND THEORY TRAINING TAB */}
+
+          {tab === "training" && (
+            <LearnerTraining
+              key={enrollmentId}
+              enrollmentId={enrollmentId}
+              onRefresh={refreshAll}
+            />
+          )}
+
+          {/* PROGRESS, PAYMENTS AND LICENCE */}
+
+          {[
+            "progress",
+            "payments",
+            "licence",
+          ].includes(tab) && (
             <>
+
               <PortalMessage
                 message={detailResource.error}
               />
@@ -770,6 +1039,7 @@ export default function LearnerPortal() {
                 <PortalLoading />
               ) : (
                 <>
+
                   {tab === "progress" && (
                     <ProgressPanel
                       progress={details?.progress}
@@ -777,167 +1047,27 @@ export default function LearnerPortal() {
                   )}
 
                   {tab === "payments" && (
-                    <PortalCard title="Payment history">
-                      {!details?.payments ? (
-                        <PortalEmpty message="Payment history unavailable." />
-                      ) : (
-                        <div className="space-y-4">
-                          <div className="grid gap-3 sm:grid-cols-3">
-                            {[
-                              [
-                                "Total fee",
-                                details.payments.summary
-                                  ?.totalFeePaise,
-                              ],
-                              [
-                                "Paid",
-                                details.payments.summary
-                                  ?.paidAmountPaise,
-                              ],
-                              [
-                                "Outstanding",
-                                details.payments.summary
-                                  ?.dueAmountPaise,
-                              ],
-                            ].map(([label, value]) => (
-                              <div
-                                key={label}
-                                className="rounded-xl bg-[#F8F9FB] p-4"
-                              >
-                                <p className="text-xs text-[#6B7280]">
-                                  {label}
-                                </p>
-
-                                <p className="mt-2 font-heading text-xl font-bold">
-                                  {money(value)}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-
-                          {details.payments.payments
-                            ?.length ? (
-                            details.payments.payments.map(
-                              (payment) => (
-                                <div
-                                  key={portalId(payment)}
-                                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] p-4"
-                                >
-                                  <div>
-                                    <p className="text-sm font-semibold">
-                                      {payment.receiptNumber}
-                                    </p>
-
-                                    <p className="mt-1 text-xs text-[#6B7280]">
-                                      {statusLabel(
-                                        payment.paymentMethod
-                                      )}
-                                      {" · "}
-                                      {dateIST(payment.paidAt)}
-                                    </p>
-                                  </div>
-
-                                  <p className="font-semibold">
-                                    {money(
-                                      payment.amountPaise
-                                    )}
-                                  </p>
-
-                                  <PortalBadge
-                                    status={payment.status}
-                                  />
-                                </div>
-                              )
-                            )
-                          ) : (
-                            <PortalEmpty message="No payments have been recorded." />
-                          )}
-                        </div>
-                      )}
-                    </PortalCard>
+                    <PaymentPanel
+                      payments={details?.payments}
+                    />
                   )}
 
                   {tab === "licence" && (
-                    <PortalCard title="My licence status">
-                      {!licence ? (
-                        <PortalEmpty
-                          message={
-                            details?.errors?.some(
-                              (item) =>
-                                item.key === "licence"
-                            )
-                              ? "Licence information unavailable."
-                              : "No RTO record found for this enrollment."
-                          }
-                        />
-                      ) : (
-                        <div className="space-y-4">
-                          {expiry &&
-                            (expiry.warning ||
-                              expiry.expired) && (
-                              <PortalMessage
-                                message={
-                                  expiry.expired
-                                    ? "Your recorded licence has expired."
-                                    : `Your licence expires in ${expiry.days} days.`
-                                }
-                              />
-                            )}
-
-                          {[
-                            [
-                              "Learner licence",
-                              licence.learnerLicence,
-                            ],
-                            [
-                              "Driving licence",
-                              licence.drivingLicence,
-                            ],
-                          ].map(([label, item]) => (
-                            <div
-                              key={label}
-                              className="rounded-xl border border-[#E5E7EB] p-4"
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-3">
-                                <p className="font-semibold">
-                                  {label}
-                                </p>
-
-                                <PortalBadge
-                                  status={item.status}
-                                />
-                              </div>
-
-                              <p className="mt-3 text-sm text-[#6B7280]">
-                                Issue:{" "}
-                                {dateIST(item.issueDate)}
-                                {" · "}
-                                Expiry:{" "}
-                                {dateIST(item.expiryDate)}
-                              </p>
-                            </div>
-                          ))}
-
-                          <p className="text-sm text-[#6B7280]">
-                            DL eligibility date:{" "}
-                            {dateIST(
-                              licence.eligibilityDate
-                            )}
-                          </p>
-                        </div>
-                      )}
-                    </PortalCard>
+                    <LicencePanel
+                      licence={details?.licence}
+                      errors={details?.errors}
+                    />
                   )}
+
                 </>
               )}
+
             </>
           )}
+
         </>
       )}
+
     </PortalShell>
   );
-}
-
-function CheckCircleIcon(props) {
-  return <Gauge {...props} />;
 }

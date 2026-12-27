@@ -1,12 +1,4 @@
-
-import TrafficChallans from "./features/dashboard/pages/TrafficChallans.jsx";
-
-import TrainingManagement from "./features/dashboard/pages/TrainingManagement.jsx";
-import {
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   BrowserRouter,
@@ -18,22 +10,15 @@ import {
   useNavigate,
 } from "react-router-dom";
 
-// ========================================
 // PUBLIC WEBSITE
-// ========================================
 
 import LandingPage from "./features/landing/pages/LandingPage.jsx";
 
-// ========================================
 // AUTHENTICATION
-// ========================================
 
 import Login from "./features/auth/pages/Login.jsx";
-
 import Register from "./features/auth/pages/Register.jsx";
-
 import ForgotPassword from "./features/auth/pages/ForgotPassword.jsx";
-
 import ResetPassword from "./features/auth/pages/ResetPassword.jsx";
 
 import {
@@ -46,54 +31,35 @@ import {
   logoutOwner,
 } from "./features/auth/services/api.js";
 
-// ========================================
 // APPLICATION LAYOUT
-// ========================================
 
 import AppLayout from "./features/auth/components/layout/AppLayout.jsx";
 
-// ========================================
 // OWNER DASHBOARD PAGES
-// ========================================
 
 import OwnerDashboard from "./features/dashboard/pages/OwnerDashboard.jsx";
-
 import Courses from "./features/dashboard/pages/Courses.jsx";
-
 import Enquiries from "./features/dashboard/pages/Enquiries.jsx";
-
 import Timetable from "./features/dashboard/pages/Timetable.jsx";
-
 import Learners from "./features/dashboard/pages/Learners.jsx";
-
 import LicenceTracker from "./features/dashboard/pages/LicenceTracker.jsx";
-
 import Vehicles from "./features/dashboard/pages/Vehicles.jsx";
-
 import Instructors from "./features/dashboard/pages/Instructors.jsx";
-
 import Payments from "./features/dashboard/pages/Payments.jsx";
-
 import InstructorPayroll from "./features/dashboard/pages/InstructorPayroll.jsx";
+import TrafficChallans from "./features/dashboard/pages/TrafficChallans.jsx";
+import TrainingManagement from "./features/dashboard/pages/TrainingManagement.jsx";
 
-// ========================================
 // ROLE-SPECIFIC PORTALS
-// ========================================
 
 import LearnerPortal from "./features/portals/pages/LearnerPortal.jsx";
-
 import InstructorPortal from "./features/portals/pages/InstructorPortal.jsx";
 
-// ========================================
 // OPERATIONS
-// ========================================
 
 import NotificationCentre from "./features/operations/pages/NotificationCentre.jsx";
-
 import SkillAssessments from "./features/operations/pages/SkillAssessments.jsx";
-
 import LessonRescheduling from "./features/operations/pages/LessonRescheduling.jsx";
-
 import OperationsLauncher from "./features/operations/components/OperationsUI.jsx";
 
 // ========================================
@@ -108,6 +74,7 @@ function SessionStatus({
   return (
     <div className="grid min-h-dvh place-items-center bg-[#F8F9FB] px-5 text-[#16181D]">
       <div className="w-full max-w-md rounded-3xl border border-[#E5E7EB] bg-white p-8 text-center shadow-sm">
+
         {status === "checking" ? (
           <>
             <div
@@ -155,6 +122,7 @@ function SessionStatus({
             </Link>
           </>
         )}
+
       </div>
     </div>
   );
@@ -181,29 +149,16 @@ function ProtectedRoute({
   }
 
   if (!isAuthenticated()) {
-    return (
-      <Navigate
-        to="/login"
-        replace
-      />
-    );
+    return <Navigate to="/login" replace />;
   }
 
-  const user =
-    getAuthSession();
+  const user = getAuthSession();
 
   if (!user) {
-    return (
-      <Navigate
-        to="/login"
-        replace
-      />
-    );
+    return <Navigate to="/login" replace />;
   }
 
-  if (
-    !allowedRoles.includes(user.role)
-  ) {
+  if (!allowedRoles.includes(user.role)) {
     return (
       <Navigate
         to={getRoleHome(user)}
@@ -215,7 +170,6 @@ function ProtectedRoute({
   return (
     <>
       <Outlet />
-
       <OperationsLauncher />
     </>
   );
@@ -258,40 +212,32 @@ function PublicRoute({
 // ========================================
 
 function LogoutPage() {
-  const navigate =
-    useNavigate();
+  const navigate = useNavigate();
 
-  const logoutRequest =
-    useRef(null);
+  const logoutRequest = useRef(null);
 
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
 
     if (!logoutRequest.current) {
       logoutRequest.current =
-        Promise.resolve()
-          .then(() => logoutOwner());
+        Promise.resolve().then(() => logoutOwner());
     }
 
     logoutRequest.current
       .then(() => {
         if (active) {
-          navigate(
-            "/login",
-            {
-              replace: true,
-            }
-          );
+          navigate("/login", {
+            replace: true,
+          });
         }
       })
       .catch((error) => {
         if (active) {
           setError(
-            error.message ||
-              "Unable to sign out."
+            error.message || "Unable to sign out."
           );
         }
       });
@@ -304,6 +250,7 @@ function LogoutPage() {
   return (
     <div className="grid min-h-dvh place-items-center bg-[#F8F9FB] px-4">
       <div className="w-full max-w-sm rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center">
+
         {error ? (
           <>
             <p
@@ -315,9 +262,7 @@ function LogoutPage() {
 
             <button
               type="button"
-              onClick={() =>
-                window.location.reload()
-              }
+              onClick={() => window.location.reload()}
               className="mt-4 rounded-xl bg-[#FFB800] px-5 py-3 text-sm font-semibold"
             >
               Retry logout
@@ -331,6 +276,7 @@ function LogoutPage() {
             Signing out...
           </p>
         )}
+
       </div>
     </div>
   );
@@ -341,42 +287,31 @@ function LogoutPage() {
 // ========================================
 
 export default function App() {
-  const [status, setStatus] =
-    useState(
-      USE_LIVE_AUTH
-        ? "checking"
-        : "ready"
-    );
+  const [status, setStatus] = useState(
+    USE_LIVE_AUTH ? "checking" : "ready"
+  );
 
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
 
-  const [
-    requestVersion,
-    setRequestVersion,
-  ] = useState(0);
+  const [requestVersion, setRequestVersion] =
+    useState(0);
 
   useEffect(() => {
     if (!USE_LIVE_AUTH) return;
 
-    const controller =
-      new AbortController();
+    const controller = new AbortController();
 
     restoreAuthSession({
       signal: controller.signal,
     })
       .then(() => {
-        if (
-          !controller.signal.aborted
-        ) {
+        if (!controller.signal.aborted) {
           setStatus("ready");
           setError("");
         }
       })
       .catch((error) => {
-        if (
-          !controller.signal.aborted
-        ) {
+        if (!controller.signal.aborted) {
           setStatus("error");
 
           setError(
@@ -386,8 +321,7 @@ export default function App() {
         }
       });
 
-    return () =>
-      controller.abort();
+    return () => controller.abort();
   }, [requestVersion]);
 
   function retrySession() {
@@ -408,6 +342,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+
         {/* PUBLIC WEBSITE */}
 
         <Route
@@ -471,6 +406,7 @@ export default function App() {
           }
         >
           <Route element={<AppLayout />}>
+
             <Route
               path="/dashboard"
               element={<OwnerDashboard />}
@@ -515,16 +451,22 @@ export default function App() {
               path="/payments"
               element={<Payments />}
             />
-          </Route>
-          <Route
-  path="/challans"
-  element={<TrafficChallans />}
-/>
 
-<Route
-  path="/training"
-  element={<TrainingManagement />}
-/>
+            {/* TRAFFIC CHALLAN MANAGEMENT */}
+
+            <Route
+              path="/challans"
+              element={<TrafficChallans />}
+            />
+
+            {/* SIMULATOR AND THEORY TRAINING */}
+
+            <Route
+              path="/training"
+              element={<TrainingManagement />}
+            />
+
+          </Route>
         </Route>
 
         {/* LEARNER PORTAL */}
@@ -650,12 +592,10 @@ export default function App() {
         <Route
           path="*"
           element={
-            <Navigate
-              to="/"
-              replace
-            />
+            <Navigate to="/" replace />
           }
         />
+
       </Routes>
     </BrowserRouter>
   );
