@@ -37,6 +37,7 @@ import {
   createLead,
   updateLeadStatus,
   convertLead,
+  getLearnerOptions,
   normalizeId,
   formatMoney,
   formatDate,
@@ -290,6 +291,24 @@ function AdmissionForm({
     }));
   }
 
+  const loadLearners = useCallback(
+    (signal) => getLearnerOptions(lead.phone, signal),
+    [lead.phone]
+  );
+
+  const learnerResource = useApiResource(loadLearners);
+
+  const learners =
+    learnerResource.loading || learnerResource.error
+      ? []
+      : (learnerResource.data || []).filter(
+          (learner) => learner.phone === lead.phone
+        );
+
+  const learnerId =
+    learners.find((learner) => learner._id === form.learnerId)?._id ||
+    (learners.length === 1 ? learners[0]._id : "");
+
   const selectedCourse = courses.find(
     (item) => item.id === form.courseId
   );
@@ -314,9 +333,17 @@ function AdmissionForm({
       description={`Enroll ${lead.name} into a driving course.`}
       submitLabel="Confirm admission"
       onClose={onClose}
-      onSubmit={() =>
-        convertLead(lead.id, form, selectedCourse)
-      }
+      onSubmit={() => {
+        if (!learnerId) {
+          throw new Error("No active verified learner selected.");
+        }
+
+        return convertLead(
+          lead.id,
+          { ...form, learnerId },
+          selectedCourse
+        );
+      }}
       onSuccess={onSuccess}
     >
       <div className="rounded-xl bg-[#F8F9FB] p-4">
@@ -327,26 +354,45 @@ function AdmissionForm({
         </p>
       </div>
 
-      <Field label="Registered learner ID">
-        <input
+      <Field label="Registered learner">
+        <select
           required
-          minLength={24}
-          maxLength={24}
-          pattern="[a-fA-F0-9]{24}"
-          value={form.learnerId}
+          value={learnerId}
+          disabled={learnerResource.loading || learners.length === 0}
           onChange={(event) =>
-            change("learnerId", event.target.value.trim())
+            change("learnerId", event.target.value)
           }
-          placeholder="24-character MongoDB user ID"
           className={inputClass}
-        />
+        >
+          <option value="">
+            {learnerResource.loading
+              ? "Finding registered learner..."
+              : "Select registered learner"}
+          </option>
+
+          {learners.map((learner) => (
+            <option key={learner._id} value={learner._id}>
+              {learner.name} — {learner.email} — {learner.phone}
+            </option>
+          ))}
+        </select>
       </Field>
 
-      <p className="rounded-xl border border-[#E5E7EB] p-3 text-xs leading-6 text-[#6B7280]">
-        The learner must already have an active, email-verified
-        account. Use their real backend user ID. The backend
-        currently does not provide a learner search endpoint.
-      </p>
+      {learnerResource.error && (
+        <ErrorState
+          message={learnerResource.error}
+          onRetry={learnerResource.refresh}
+        />
+      )}
+
+      {!learnerResource.loading &&
+        !learnerResource.error &&
+        learners.length === 0 && (
+          <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-700">
+            No active, email-verified learner found with this phone number.
+            Ask the learner to register and verify their email first.
+          </p>
+      )}
 
       <Field label="Select course">
         <select

@@ -335,6 +335,17 @@ export async function getAdmissions({
   };
 }
 
+export async function getLearnerOptions(phone, signal) {
+  const query = new URLSearchParams({ phone });
+
+  const response = await apiRequest(
+    `/enrollments/learner-options?${query.toString()}`,
+    { signal }
+  );
+
+  return response.learners;
+}
+
 export function convertLead(leadId, form, course) {
   const learnerId = form.learnerId.trim();
 

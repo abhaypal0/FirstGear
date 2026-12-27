@@ -1,6 +1,7 @@
 import express from "express";
 
 import {
+  searchLearners,
   createEnrollment,
   convertLead,
   getAllEnrollments,
@@ -28,6 +29,10 @@ const enrollmentAccess = authorizeRoles(
   "admin",
   "learner"
 );
+
+// ================= LEARNER SEARCH =================
+
+router.get("/learner-options", staffOnly, searchLearners);
 
 // ================= STAFF ROUTES =================
 

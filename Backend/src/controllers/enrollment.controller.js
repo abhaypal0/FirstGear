@@ -358,6 +358,71 @@ const createEnrollmentRecord = async ({
 };
 
 
+// ================= SEARCH REGISTERED LEARNERS =================
+
+export const searchLearners = async (req, res) => {
+  try {
+    const { search = "", phone = "" } = req.query;
+
+    if (typeof search !== "string" || typeof phone !== "string") {
+      fail(400, "Invalid search parameters");
+    }
+
+    const term = search.trim();
+    const phoneNumber = phone.trim();
+
+    if (term.length > 80) {
+      fail(400, "Search term is too long");
+    }
+
+    if (phoneNumber && !/^[6-9]\d{9}$/.test(phoneNumber)) {
+      fail(400, "Invalid phone number");
+    }
+
+    if (!phoneNumber && term.length < 2) {
+      fail(400, "Enter at least two search characters");
+    }
+
+    const filter = {
+      role: "learner",
+      verified: true,
+      status: "active",
+    };
+
+    if (phoneNumber) {
+      filter.phone = phoneNumber;
+    }
+
+    if (term) {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+      filter.$or = [
+        { name: { $regex: escaped, $options: "i" } },
+        { email: { $regex: escaped, $options: "i" } },
+        { phone: { $regex: escaped } },
+      ];
+    }
+
+    const learners = await userModel
+      .find(filter)
+      .select("_id name email phone")
+      .sort({ name: 1, _id: 1 })
+      .limit(20)
+      .lean();
+
+    res.set("Cache-Control", "no-store");
+
+    return res.status(200).json({
+      success: true,
+      count: learners.length,
+      learners,
+    });
+
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
 // ================= DIRECT ENROLLMENT =================
 
 export const createEnrollment = async (req, res) => {
